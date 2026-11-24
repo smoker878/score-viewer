@@ -1,0 +1,19 @@
+services:
+  app:
+    build:
+      context: .
+      args:
+        VITE_APP_TITLE: ${VITE_APP_TITLE:-}
+    init: true
+    restart: unless-stopped
+    ports:
+      - "${HOST:-127.0.0.1}:${PORT:-3000}:3000"
+    environment:
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Fill BETTER_AUTH_SECRET in .env}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
+      DB_PATH: /app/data/app.sqlite
+    volumes:
+      - app-data:/app/data
+
+volumes:
+  app-data:

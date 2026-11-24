@@ -1,0 +1,29 @@
+import { integer, sqliteTable, text, unique } from "drizzle-orm/sqlite-core";
+
+import { user } from "../auth/model.ts";
+
+export const scoreReport = sqliteTable("score_report", {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    title: text("title").notNull().unique(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    createdBy: text("created_by")
+        .notNull()
+        .references(() => user.id),
+});
+
+export const scoreRow = sqliteTable(
+    "score_row",
+    {
+        id: integer("id").primaryKey({ autoIncrement: true }),
+        reportId: integer("report_id")
+            .notNull()
+            .references(() => scoreReport.id),
+        classroom: text("classroom").notNull(),
+        seat: integer("seat").notNull(),
+        name: text("name").notNull(),
+        scores: text("scores", { mode: "json" })
+            .$type<(number | null)[]>()
+            .notNull(),
+    },
+    (table) => [unique().on(table.reportId, table.classroom, table.seat)],
+);

@@ -1,0 +1,54 @@
+import { queryOptions } from "@tanstack/react-query";
+import type { InferResponseType } from "hono/client";
+
+import { apiClient } from "#/lib/api-client";
+import { toApiError } from "#/lib/api-error";
+
+export const reportsKey = ["reports"] as const;
+const reports = apiClient.reports;
+const details = reports[":id"];
+
+export type ReportItem = InferResponseType<
+    typeof reports.$get,
+    200
+>["data"][number];
+export type ScoreEntry = InferResponseType<
+    typeof details.$get,
+    200
+>["data"]["rows"][number];
+
+export const reportsQuery = queryOptions({
+    queryKey: reportsKey,
+    queryFn: async ({ signal }) => {
+        const response = await reports.$get(undefined, { init: { signal } });
+        if (!response.ok) throw await toApiError(response);
+        return (await response.json()).data;
+    },
+});
+
+export function reportQuery(id: number | undefined) {
+    return queryOptions({
+        queryKey: [...reportsKey, id],
+        enabled: id !== undefined,
+        queryFn: async ({ signal }) => {
+            const response = await details.$get(
+                { param: { id: String(id) } },
+                { init: { signal } },
+            );
+            if (!response.ok) throw await toApiError(response);
+            return (await response.json()).data;
+        },
+    });
+}
+
+export async function previewReport(json: { title: string; csv: string }) {
+    const response = await reports.preview.$post({ json });
+    if (!response.ok) throw await toApiError(response);
+    return (await response.json()).data;
+}
+
+export async function saveReport(json: { title: string; csv: string }) {
+    const response = await reports.$post({ json });
+    if (!response.ok) throw await toApiError(response);
+    return (await response.json()).data;
+}

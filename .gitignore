@@ -1,0 +1,62 @@
+# deps
+node_modules/
+
+# build output
+dist/
+dist-ssr/
+.output
+.nitro
+.vinxi
+.tanstack
+worker-configuration.d.ts
+__unconfig*
+routeTree.gen.ts
+
+# env
+.env*
+!.env.example
+.dev.vars
+*.local
+
+# cloudflare
+.wrangler
+
+# local SQLite
+/data/
+/參考/*.csv
+
+# yarn
+.yarn/*
+!.yarn/releases
+
+# editor
+.vscode/*
+!.vscode/launch.json
+!.vscode/*.code-snippets
+.idea
+# .idea 已整個忽略，下面兩行可省略
+# .idea/workspace.xml
+# .idea/usage.statistics.xml
+# .idea/shelf
+
+# test
+coverage
+
+# logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# misc
+.DS_Store
+todos.json
+
+# dev
+lab
+.playwright-mcp
+
+data

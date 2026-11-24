@@ -1,0 +1,26 @@
+# 後端｜Score Viewer
+
+## API 與持久化
+
+| 端點 | 權限與作用 |
+| --- | --- |
+| `GET /api/reports` | 校內免登入；列出成績單 ID 和標題。 |
+| `GET /api/reports/:id` | 校內免登入；取單份成績單與明細。 |
+| `POST /api/reports/preview` | 管理員；驗證 CSV 和標題，回傳摘要，不寫入。 |
+| `POST /api/reports` | 管理員；重新驗證，以 SQLite transaction 寫入全份。 |
+
+標題按 `/` 切分並修剪各段空白；拒絕空段。資料庫以唯一索引保護完整標題，重複回 `409 DUPLICATE_TITLE`。同份成績單內班級和座號唯一；CSV 錯誤回列號、欄名及原因，不回顯整筆資料。限制 HTTP body 為 1 MB、每份 5,000 筆。
+
+空白分數存 `null`，與實際 `0` 區分；前端表格與統計以 `0` 計入。只存解析後資料，不保留原始 CSV。現有 `note` 表只為保留舊資料，不掛 API；不要改寫舊 migration 或自行刪表。
+
+## 認證與授權
+
+- Better Auth 持有 credential hash 與 cookie session；用 username 登入，HTTP 不提供註冊、Email 登入、帳號管理或密碼變更。
+- 只有伺服器 `admin` CLI 能建立及重設管理員。SQLite 的 `isAdmin` 預設 false；上傳入口由 Hono 驗證 session 和管理員資格，不能只靠前端。
+- Better Auth 必填的 Email 使用不可投遞的內部占位值，不要求輸入或寄信。CLI 用 Better Auth 的密碼雜湊，重設時在同一交易撤銷舊 session。
+
+## 工程與安全
+
+- 在 `src/server/<feature>/` 放路由、驗證和模型；路由維持 chained Hono，輸入用 `zValidator`，錯誤走共用 wrapper；Better Auth 保留原生回應。
+- API 使用 `no-store`。沿用 Hono 限流、安全標頭與 request ID，只記錄路由樣板和狀態，不記錄具名資料或認證資訊。
+- 只在校內網路或 VPN 部署整站，不讓 CDN／外網快取具名資料。測試使用記憶體或臨時 SQLite 和虛構學生。
