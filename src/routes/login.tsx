@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { UploadPage } from "#/features/scores";
+import { AdminLayout } from "#/features/scores";
 
-export const Route = createFileRoute("/login")({ component: UploadPage });
+export const Route = createFileRoute("/login")({ component: AdminLayout });

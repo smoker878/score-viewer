@@ -3,8 +3,8 @@
 ## 頁面與資料
 
 - `/` 是成績表，`/charts` 是圖表；兩者使用 `report` 和 `classes` search state，切換頁面保留班級篩選。側邊欄依標題的 `/` 建樹；點開另一份成績單時預設全年級。
-- `/login` 是成績單後台：未登入呈現登入表單；確認為管理員才可新增、改名、以新版 CSV 取代明細，或永久刪除整份成績單。CSV 預覽不存檔，按確認才儲存；刪除須確認且無法復原。
-- 使用 TanStack Query 在瀏覽器讀清單及成績；所有三個路由應有不含學生資料的 SSG shell。使用 Hono RPC 並以 `InferResponseType` 推導成績型別；查詢應傳入 abort signal。
+- `/login` 是成績單後台清單，新增跳轉至 `/login/new`，修改跳轉至 `/login/$reportId/edit`。未登入呈現登入表單；確認為管理員才可新增、改名、以新版 CSV 取代明細，或永久刪除整份成績單。CSV 預覽不存檔，按確認才儲存；刪除須確認且無法復原。
+- 使用 TanStack Query 在瀏覽器讀清單及成績；`/`、`/charts`、`/login` 和 `/login/new` 使用不含學生資料的 SSG shell，動態修改路由也只在瀏覽器載入資料。使用 Hono RPC 並以 `InferResponseType` 推導成績型別；查詢應傳入 abort signal。
 - 管理員登入只用帳號密碼。身分切換由 `SessionProvider` 清理私有快取，表單以帳號 ID 隔離。寫入錯誤留住輸入，不自動重送；429 顯示等待時間。
 
 ## 篩選與統計

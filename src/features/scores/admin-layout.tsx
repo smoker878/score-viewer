@@ -1,14 +1,11 @@
-import { Link } from "@tanstack/react-router";
+import { Link, Outlet } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 
 import { RequestError } from "#/components/request-error";
 import { Button, buttonVariants } from "#/components/ui/button";
 import { AuthBoundary, useAuth } from "#/features/auth";
 
-import { ReportForm } from "./report-form";
-import { ReportManagement } from "./report-management";
-
-export function UploadPage() {
+export function AdminLayout() {
     const auth = useAuth();
     return (
         <main className="mx-auto max-w-3xl space-y-5 p-4 sm:p-8">
@@ -42,10 +39,7 @@ export function UploadPage() {
                 <AuthBoundary>
                     {auth.data?.user.isAdmin ? (
                         <div key={auth.data.user.id} className="space-y-6">
-                            <ReportManagement />
-                            <div className="border-t pt-6">
-                                <ReportForm />
-                            </div>
+                            <Outlet />
                         </div>
                     ) : (
                         <p role="alert" className="text-sm text-destructive">

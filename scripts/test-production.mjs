@@ -91,7 +91,7 @@ async function stop() {
 
 try {
     await start();
-    for (const path of ["/", "/login", "/charts"]) {
+    for (const path of ["/", "/login", "/login/new", "/charts"]) {
         const file = join(".output/public", path, "index.html");
         const response = await request(path);
         assert.equal(response.status, 200, path);
@@ -138,6 +138,15 @@ try {
     const {
         data: { id },
     } = await save.json();
+    const editPath = `/login/${id}/edit`;
+    const edit = await request(editPath, { headers: { Cookie: cookie } });
+    assert.equal(edit.status, 200, editPath);
+    checkHeaders(edit, editPath);
+    const editShell = await edit.text();
+    assert.match(editShell, /成績單後台/);
+    assert.ok(!editShell.includes(sample.title));
+    assert.ok(!editShell.includes("虛構學生"));
+
     const view = await request(`/api/reports/${id}`);
     assert.equal(view.status, 200);
     assert.equal(view.headers.get("Cache-Control"), "no-store");

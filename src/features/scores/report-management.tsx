@@ -1,30 +1,31 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
 import { AlertDialog } from "radix-ui";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { RequestError, useRetryDelay } from "#/components/request-error";
-import { Button } from "#/components/ui/button";
+import { Button, buttonVariants } from "#/components/ui/button";
 import { useAuth } from "#/features/auth";
 import { ApiClientError } from "#/lib/api-error";
 
 import type { ReportItem } from "./api";
 import { deleteReport, reportQuery, reportsKey, reportsQuery } from "./api";
-import { ReportForm } from "./report-form";
 
 export function ReportManagement() {
     const list = useQuery(reportsQuery);
     const client = useQueryClient();
     const heading = useRef<HTMLHeadingElement>(null);
-    const [editing, setEditing] = useState<ReportItem | null>(null);
+    const updated = useLocation({
+        select: (location) => location.state.reportUpdated,
+    });
     const [notice, setNotice] = useState("");
 
-    function finishEditing() {
-        setEditing(null);
-        heading.current?.focus();
-    }
+    useEffect(() => {
+        if (updated) heading.current?.focus();
+    }, [updated]);
 
-    async function refreshReports(report: ReportItem, deleted = false) {
+    async function removeDeletedReport(report: ReportItem) {
         const listFilter = { queryKey: reportsKey, exact: true };
         const detailFilter = {
             queryKey: reportQuery(report.id).queryKey,
@@ -32,9 +33,7 @@ export function ReportManagement() {
         };
         await client.cancelQueries(listFilter);
         client.setQueryData<ReportItem[]>(reportsKey, (items) =>
-            deleted
-                ? items?.filter((item) => item.id !== report.id)
-                : items?.map((item) => (item.id === report.id ? report : item)),
+            items?.filter((item) => item.id !== report.id),
         );
         client.removeQueries(detailFilter);
         void client.invalidateQueries(listFilter);
@@ -42,97 +41,88 @@ export function ReportManagement() {
 
     return (
         <section className="space-y-4">
-            <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold">
-                已上傳的成績單
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2
+                    ref={heading}
+                    tabIndex={-1}
+                    className="text-xl font-semibold"
+                >
+                    已上傳的成績單
+                </h2>
+                <Link
+                    to="/login/new"
+                    className={buttonVariants({ className: "min-h-11" })}
+                >
+                    <Plus aria-hidden />
+                    新增成績單
+                </Link>
+            </div>
             <output
                 className={
-                    notice
+                    notice || updated
                         ? "block break-all text-sm font-medium text-primary"
                         : "sr-only"
                 }
             >
-                {notice}
+                {notice || (updated ? "成績單已更新。" : "")}
             </output>
-            {editing ? (
-                <ReportForm
-                    key={editing.id}
-                    edit={{
-                        report: editing,
-                        onCancel: finishEditing,
-                        onSaved: async (report) => {
-                            await refreshReports(report);
-                            setNotice(`已更新：${report.title}`);
-                            finishEditing();
-                        },
-                    }}
+            {list.isPending && (
+                <output className="block text-sm text-muted-foreground">
+                    正在載入成績單…
+                </output>
+            )}
+            {list.isError && (
+                <RequestError
+                    error={list.error}
+                    busy={list.isFetching}
+                    onRetry={() => void list.refetch()}
                 />
-            ) : (
-                <>
-                    {list.isPending && (
-                        <output className="block text-sm text-muted-foreground">
-                            正在載入成績單…
-                        </output>
-                    )}
-                    {list.isError && (
-                        <RequestError
-                            error={list.error}
-                            busy={list.isFetching}
-                            onRetry={() => void list.refetch()}
-                        />
-                    )}
-                    {list.isSuccess && list.data.length === 0 && (
-                        <p className="rounded-lg bg-muted/50 p-4 text-sm text-muted-foreground">
-                            還沒有成績單，請用下方的表單上傳第一份 CSV。
-                        </p>
-                    )}
-                    {!!list.data?.length && (
-                        <ul className="divide-y rounded-lg border">
-                            {list.data.map((report) => (
-                                <li
-                                    key={report.id}
-                                    className="flex flex-col gap-1 p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+            )}
+            {list.isSuccess && list.data.length === 0 && (
+                <p className="rounded-lg bg-muted/50 p-4 text-sm text-muted-foreground">
+                    還沒有成績單。點「新增成績單」即可上傳第一份 CSV。
+                </p>
+            )}
+            {!!list.data?.length && (
+                <ul className="divide-y rounded-lg border">
+                    {list.data.map((report) => (
+                        <li
+                            key={report.id}
+                            className="flex flex-col gap-1 p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+                        >
+                            <Link
+                                to="/"
+                                search={{ report: report.id }}
+                                className="min-w-0 break-all rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline"
+                            >
+                                {report.title}
+                            </Link>
+                            <div className="flex shrink-0 gap-2">
+                                <Link
+                                    to="/login/$reportId/edit"
+                                    params={{ reportId: String(report.id) }}
+                                    className={buttonVariants({
+                                        variant: "outline",
+                                        className: "min-h-11",
+                                    })}
+                                    aria-label={`修改 ${report.title}`}
                                 >
-                                    <Link
-                                        to="/"
-                                        search={{ report: report.id }}
-                                        className="min-w-0 break-all rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline"
-                                    >
-                                        {report.title}
-                                    </Link>
-                                    <div className="flex shrink-0 gap-2">
-                                        <Button
-                                            variant="outline"
-                                            className="min-h-11"
-                                            aria-label={`修改 ${report.title}`}
-                                            onClick={() => {
-                                                setNotice("");
-                                                setEditing(report);
-                                            }}
-                                        >
-                                            修改
-                                        </Button>
-                                        <DeleteReportButton
-                                            report={report}
-                                            onDeleted={(deleted) => {
-                                                setNotice(
-                                                    `已刪除：${deleted.title}`,
-                                                );
-                                                void refreshReports(
-                                                    deleted,
-                                                    true,
-                                                );
-                                            }}
-                                            focusHeading={() =>
-                                                heading.current?.focus()
-                                            }
-                                        />
-                                    </div>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </>
+                                    修改
+                                </Link>
+                                <DeleteReportButton
+                                    report={report}
+                                    onDeleted={(deleted) => {
+                                        setNotice(`已刪除：${deleted.title}`);
+                                        void removeDeletedReport(deleted);
+                                    }}
+                                    focusHeading={() =>
+                                        heading.current?.focus()
+                                    }
+                                />
+                            </div>
+                        </li>
+                    ))}
+                </ul>
             )}
         </section>
     );

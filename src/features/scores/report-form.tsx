@@ -49,10 +49,9 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
     const [saved, setSaved] = useState<ReportItem | null>(null);
     const [fileKey, setFileKey] = useState(0);
     const cooldown = useRetryDelay(error);
-    const editing = edit !== undefined;
     useEffect(() => {
-        if (editing) titleInput.current?.focus();
-    }, [editing]);
+        titleInput.current?.focus();
+    }, []);
     const form = useForm({
         defaultValues: { title: edit?.report.title ?? "" },
         validators: { onSubmit: z.object({ title: titleSchema }) },
@@ -133,7 +132,7 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
         <section className="space-y-5">
             <div className="space-y-1">
                 <h2 className="text-xl font-semibold">
-                    {edit ? "修改成績單" : "上傳成績單"}
+                    {edit ? "修改成績單" : "新增成績單"}
                 </h2>
                 <p className="text-sm text-muted-foreground">
                     {edit
