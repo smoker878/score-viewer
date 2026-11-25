@@ -5,7 +5,7 @@ import { renderDocumentWithLayout } from "@formepdf/core";
 import { createElement } from "react";
 import { expect, it } from "vitest";
 
-import { buildPdfBoxPlot } from "./report-box-plot";
+import { buildPdfBoxPlot, plotLabelWidth } from "./report-box-plot";
 import { buildPdfReport } from "./report-data";
 import { ReportDocument } from "./report-document";
 import type { PdfRequest } from "./report-options";
@@ -61,7 +61,7 @@ it("scopes boxes and rows to a single class but keeps grade-wide ranks and full 
     ]);
 });
 
-it("renders vector box marks and switches to a summary when score labels collide", () => {
+it("keeps average markers on their rows and separates colliding labels", () => {
     const box = {
         label: "國文" as const,
         max: 100 as const,
@@ -73,29 +73,117 @@ it("renders vector box marks and switches to a summary when score labels collide
         average: 80,
         outliers: [5],
     };
-    const spread = buildPdfBoxPlot(box);
-    expect(spread.inline).toBe(true);
-    expect(spread.labels.map(({ value }) => value)).toEqual([
+    const spread = buildPdfBoxPlot(100, [
+        box,
+        {
+            ...box,
+            label: "英文",
+            whiskerLow: 94,
+            q1: 95,
+            median: 96,
+            q3: 97,
+            average: 97.25,
+        },
+    ]);
+    const [first, second] = spread.rows;
+    expect(first.labels.map(({ value }) => value)).toEqual([
         "0",
         "20",
         "40",
         "60",
         "100",
-        "80",
     ]);
+    expect(first.labels.every(({ x, anchor }) => x === anchor)).toBe(true);
+    expect(first.average.value).toBe("80");
     expect(spread.ticks.map(({ label }) => label)).toContain("100");
     for (const mark of ["<line", "<rect", "<circle", "<path"]) {
         expect(spread.content).toContain(mark);
     }
-    expect(buildPdfBoxPlot({ ...box, average: 40.25 }).inline).toBe(false);
+    expect(first.center).toBeLessThan(second.center);
+    expect(second.labels.at(-1)?.x).toBe(first.labels.at(-1)?.x);
+    expect(second.labels[0].x).toBeLessThan(second.labels[0].anchor);
     expect(
-        buildPdfBoxPlot({ ...box, max: 6 }).ticks.map(({ label }) => label),
+        second.labels
+            .slice(1)
+            .every(({ x }, i) => x - second.labels[i].x >= plotLabelWidth),
+    ).toBe(true);
+    expect(spread.content).toContain(
+        `x1="${second.labels[0].x}" y1="${second.center - 17}" x2="${second.labels[0].anchor}"`,
+    );
+    const markCenters = Array.from(
+        spread.content.matchAll(/<circle[^>]+cy="([^"]+)"/g),
+        ([, cy]) => Number(cy),
+    );
+    for (const [index, row] of spread.rows.entries()) {
+        expect(row.center).toBeCloseTo(markCenters[index]);
+        expect(spread.content).toContain(
+            `M${row.average.x} ${row.center - 4} l-4 7 h8 z`,
+        );
+    }
+    expect(
+        buildPdfBoxPlot(6, [
+            {
+                ...box,
+                label: "作文",
+                max: 6,
+                q1: 1,
+                median: 2,
+                q3: 3,
+                whiskerHigh: 6,
+                average: 4,
+            },
+        ]).ticks.map(({ label }) => label),
     ).toEqual(["0", "1", "2", "3", "4", "5", "6"]);
 });
 
 function textOf(element: ElementInfo): string {
     return element.textContent ?? element.children.map(textOf).join("");
 }
+
+function descendants(elements: ElementInfo[]): ElementInfo[] {
+    return elements.flatMap((element) => [
+        element,
+        ...descendants(element.children),
+    ]);
+}
+
+const fontUrl = fileURLToPath(new URL("../NotoSansTC.ttf", import.meta.url));
+
+it("only renders selected chart groups and keeps inline labels and ticks inside the chart frame", async () => {
+    const report = buildPdfReport({ ...request, metricIndexes: [0] });
+    report.boxes[0] = {
+        ...report.boxes[0],
+        whiskerLow: 0,
+        q1: 20,
+        median: 40,
+        q3: 60,
+        whiskerHigh: 100,
+        average: 80,
+    };
+    const { layout } = await renderDocumentWithLayout(
+        createElement(ReportDocument, { report, fontUrl }),
+    );
+    const nodes = descendants(layout.pages[0].elements);
+    const chart = nodes.find(({ nodeType }) => nodeType === "Svg");
+    if (!chart) throw new Error("Expected a chart on the first page");
+    expect(nodes.filter(({ nodeType }) => nodeType === "Svg")).toHaveLength(1);
+    const median = nodes.filter(({ textContent }) => textContent === "40");
+    expect(median).toHaveLength(2);
+    const [inline, tick] = median;
+    expect(inline.y).toBeGreaterThan(chart.y);
+    expect(inline.y + inline.height).toBeLessThan(chart.y + chart.height / 2);
+    expect(tick.y).toBeCloseTo(chart.y + chart.height);
+    expect(inline.x).toBeCloseTo(tick.x);
+    const [average, averageTick] = nodes.filter(
+        ({ textContent, y }) =>
+            textContent === "80" &&
+            y >= chart.y &&
+            y <= chart.y + chart.height + 0.1,
+    );
+    expect(average.y).toBeGreaterThan(chart.y + chart.height / 2);
+    expect(average.y).toBeLessThan(averageTick.y);
+    expect(average.x).toBeCloseTo(averageTick.x);
+});
 
 it("renders A4 with a chart on page one and intact rows under a repeated table header", async () => {
     const report = buildPdfReport({
@@ -109,9 +197,6 @@ it("renders A4 with a chart on page one and intact rows under a repeated table h
             scores: [75, 80, 89, 90, 92, 6],
         })),
     });
-    const fontUrl = fileURLToPath(
-        new URL("../NotoSansTC.ttf", import.meta.url),
-    );
     const { pdf, layout } = await renderDocumentWithLayout(
         createElement(ReportDocument, { report, fontUrl }),
     );
@@ -123,9 +208,43 @@ it("renders A4 with a chart on page one and intact rows under a repeated table h
     expect(first.height).toBeCloseTo(841.89, 0);
     const firstPageText = first.elements.map(textOf).join("");
     expect(firstPageText).toContain("箱型圖");
-    expect(firstPageText).toContain(
-        "下鬚 75　Q1 75　中位數 75　Q3 75　上鬚 75　平均 75",
-    );
+    expect(firstPageText).not.toMatch(/下鬚|上鬚/);
+    const chartNodes = descendants(first.elements);
+    const charts = chartNodes.filter(({ nodeType }) => nodeType === "Svg");
+    expect(charts).toHaveLength(3);
+    const [percent, essay, total] = charts;
+    expect(percent.height).toBeGreaterThan(essay.height);
+    expect(total.height).toBe(essay.height);
+    expect(
+        chartNodes.filter(
+            ({ textContent, y }) =>
+                textContent === "75" && y >= percent.y && y < essay.y,
+        ),
+    ).toHaveLength(2); // One combined statistic label and one average.
+    for (const [chart, subjects, endTick] of [
+        [percent, ["國文", "英文", "數學", "自然", "社會"], "100"],
+        [essay, ["作文"], "6"],
+        [total, ["總成績"], "500"],
+    ] as const) {
+        const labels = chartNodes.filter(
+            ({ y }) => y >= chart.y && y <= chart.y + chart.height + 0.1,
+        );
+        expect(
+            labels
+                .filter(({ textContent }) =>
+                    subjects.some((subject) => subject === textContent),
+                )
+                .map(({ textContent }) => textContent),
+        ).toEqual(subjects);
+        expect(
+            labels.filter(
+                ({ textContent, y }) =>
+                    textContent === endTick &&
+                    Math.abs(y - (chart.y + chart.height)) < 0.1,
+            ),
+            `Expected one ${endTick} tick for ${subjects.join(", ")}`,
+        ).toHaveLength(1);
+    }
     const seats: number[] = [];
     const names: string[] = [];
     let tablePages = 0;
