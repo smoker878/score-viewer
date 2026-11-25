@@ -7,13 +7,16 @@ import {
     FileSpreadsheet,
     Folder,
     LayoutList,
+    Menu,
     Upload,
+    X,
 } from "lucide-react";
-import { lazy, Suspense, useId } from "react";
+import { Dialog } from "radix-ui";
+import { lazy, Suspense } from "react";
 import { z } from "zod";
 
 import { RequestError } from "#/components/request-error";
-import { buttonVariants } from "#/components/ui/button";
+import { Button, buttonVariants } from "#/components/ui/button";
 
 import type { ReportItem } from "./api";
 import { reportQuery, reportsQuery } from "./api";
@@ -70,18 +73,20 @@ function ReportTree({
                 const active =
                     child.report?.id === selected && child.report !== undefined;
                 const link = child.report && (
-                    <Link
-                        to={view}
-                        search={{ report: child.report.id }}
-                        aria-current={active ? "page" : undefined}
-                        className={`flex min-h-11 min-w-0 items-center gap-2 rounded-md border-l-2 px-2 text-sm hover:bg-muted ${active ? "border-primary bg-primary/10 font-semibold text-primary" : "border-transparent"}`}
-                    >
-                        <FileSpreadsheet
-                            className="size-4 shrink-0"
-                            aria-hidden
-                        />
-                        <span className="break-all">{label}</span>
-                    </Link>
+                    <Dialog.Close asChild>
+                        <Link
+                            to={view}
+                            search={{ report: child.report.id }}
+                            aria-current={active ? "page" : undefined}
+                            className={`flex min-h-11 min-w-0 items-center gap-2 rounded-md border-l-2 px-2 text-sm hover:bg-muted ${active ? "border-primary bg-primary/10 font-semibold text-primary" : "border-transparent"}`}
+                        >
+                            <FileSpreadsheet
+                                className="size-4 shrink-0"
+                                aria-hidden
+                            />
+                            <span className="break-all">{label}</span>
+                        </Link>
+                    </Dialog.Close>
                 );
                 return (
                     <li key={label}>
@@ -129,7 +134,6 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
         ? (search.report ?? list.data?.[0]?.id)
         : undefined;
     const report = useQuery(reportQuery(selected));
-    const sidebar = useId();
     const rows = report.data?.rows ?? [];
     const classes = [...new Set(rows.map((row) => row.classroom))].sort(
         (a, b) => a.localeCompare(b, "zh-TW", { numeric: true }),
@@ -174,59 +178,100 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                         </span>
                         Score Viewer
                     </Link>
-                    <Link
-                        to="/login"
-                        className={buttonVariants({
-                            variant: "outline",
-                            className: "min-h-11",
-                        })}
-                    >
-                        <Upload aria-hidden />
-                        上傳成績單
-                    </Link>
+                    <div className="ml-auto flex items-center gap-2">
+                        <Link
+                            to="/login"
+                            className={buttonVariants({
+                                variant: "outline",
+                                className: "min-h-11",
+                            })}
+                        >
+                            <Upload aria-hidden />
+                            上傳成績單
+                        </Link>
+                        <Dialog.Root>
+                            <Dialog.Trigger asChild>
+                                <Button
+                                    variant="ghost"
+                                    size="icon-lg"
+                                    className="size-11"
+                                    aria-label="選擇成績單"
+                                    title="選擇成績單"
+                                >
+                                    <Menu className="size-5" aria-hidden />
+                                </Button>
+                            </Dialog.Trigger>
+                            <Dialog.Portal>
+                                <Dialog.Overlay className="fixed inset-0 z-50 bg-black/45 duration-200 data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=open]:animate-in" />
+                                <Dialog.Content
+                                    aria-describedby={undefined}
+                                    className="fixed inset-y-0 right-0 z-50 flex w-[calc(100%-3rem)] max-w-xs flex-col border-l bg-background shadow-lg duration-200 data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=open]:animate-in"
+                                >
+                                    <div className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3">
+                                        <Dialog.Title className="font-semibold">
+                                            成績單
+                                            {list.data
+                                                ? ` · ${list.data.length} 份`
+                                                : ""}
+                                        </Dialog.Title>
+                                        <Dialog.Close asChild>
+                                            <Button
+                                                variant="ghost"
+                                                size="icon-lg"
+                                                className="size-11"
+                                                aria-label="關閉成績單清單"
+                                            >
+                                                <X
+                                                    className="size-5"
+                                                    aria-hidden
+                                                />
+                                            </Button>
+                                        </Dialog.Close>
+                                    </div>
+                                    <nav
+                                        aria-label="成績單清單"
+                                        className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3"
+                                    >
+                                        {list.isPending && (
+                                            <p
+                                                className="p-2 text-sm text-muted-foreground"
+                                                aria-live="polite"
+                                            >
+                                                載入成績單清單…
+                                            </p>
+                                        )}
+                                        {list.isError && (
+                                            <RequestError
+                                                error={list.error}
+                                                busy={list.isFetching}
+                                                onRetry={() =>
+                                                    void list.refetch()
+                                                }
+                                            />
+                                        )}
+                                        {list.data?.length === 0 && (
+                                            <p className="p-2 text-sm text-muted-foreground">
+                                                尚未上傳成績單
+                                            </p>
+                                        )}
+                                        {!!list.data?.length && (
+                                            <ReportTree
+                                                node={reportTree(
+                                                    list.data,
+                                                    selected,
+                                                )}
+                                                view={view}
+                                                selected={selected}
+                                            />
+                                        )}
+                                    </nav>
+                                </Dialog.Content>
+                            </Dialog.Portal>
+                        </Dialog.Root>
+                    </div>
                 </div>
             </header>
-            <div className="mx-auto grid max-w-screen-2xl items-start gap-4 px-4 py-5 sm:px-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6">
-                <aside className="min-w-0 rounded-xl border bg-card p-3 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto">
-                    <h2
-                        id={sidebar}
-                        className="px-2 py-2 text-sm font-semibold text-muted-foreground"
-                    >
-                        成績單 {list.data ? `· ${list.data.length} 份` : ""}
-                    </h2>
-                    <nav
-                        aria-labelledby={sidebar}
-                        className="max-h-56 overflow-y-auto lg:max-h-none"
-                    >
-                        {list.isPending && (
-                            <p
-                                className="p-2 text-sm text-muted-foreground"
-                                aria-live="polite"
-                            >
-                                載入成績單清單…
-                            </p>
-                        )}
-                        {list.isError && (
-                            <RequestError
-                                error={list.error}
-                                busy={list.isFetching}
-                                onRetry={() => void list.refetch()}
-                            />
-                        )}
-                        {list.data?.length === 0 && (
-                            <p className="p-2 text-sm text-muted-foreground">
-                                尚未上傳成績單
-                            </p>
-                        )}
-                        {!!list.data?.length && (
-                            <ReportTree
-                                node={reportTree(list.data, selected)}
-                                view={view}
-                                selected={selected}
-                            />
-                        )}
-                    </nav>
-                </aside>
+            <div className="mx-auto max-w-screen-2xl px-4 py-5 sm:px-6">
                 <main className="min-w-0 rounded-xl border bg-card p-4 shadow-xs sm:p-6">
                     {selected === undefined && (
                         <div className="space-y-3 py-10 text-center">
@@ -242,7 +287,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                 {list.isPending
                                     ? "正在載入成績單…"
                                     : list.isError
-                                      ? "清單目前無法載入，請在側邊欄重試。"
+                                      ? "清單目前無法載入，請展開「選擇成績單」後重試。"
                                       : "尚無成績單，請管理員先上傳 CSV。"}
                             </p>
                         </div>
