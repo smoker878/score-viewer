@@ -20,7 +20,19 @@ export function handleApiRequest(request: NodeRequest) {
     }
     // Use Nitro's socket peer only. Forwarding headers can be supplied by clients.
     const clientIp = request.runtime?.node?.req?.socket.remoteAddress;
-    return app.fetch(request, { ...limiters, clientIp });
+    // The Node adapter exposes a stream even for an unframed, bodyless DELETE.
+    const rawRequest =
+        request.runtime?.node?.req &&
+        request.method === "DELETE" &&
+        !request.headers.has("content-length") &&
+        !request.headers.has("transfer-encoding")
+            ? new Request(request.url, {
+                  method: request.method,
+                  headers: request.headers,
+                  signal: request.signal,
+              })
+            : request;
+    return app.fetch(rawRequest, { ...limiters, clientIp });
 }
 
 import type { IncomingMessage } from "node:http";

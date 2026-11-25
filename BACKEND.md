@@ -8,10 +8,15 @@
 | `GET /api/reports/:id` | 校內免登入；取單份成績單與明細。 |
 | `POST /api/reports/preview` | 管理員；驗證 CSV 和標題，回傳摘要，不寫入。 |
 | `POST /api/reports` | 管理員；重新驗證，以 SQLite transaction 寫入全份。 |
+| `POST /api/reports/:id/preview` | 管理員；預覽取代用 CSV，不寫入，允許沿用原標題。 |
+| `PATCH /api/reports/:id` | 管理員；可修改標題、以新版 CSV 取代所有明細，或同時變更兩者。 |
+| `DELETE /api/reports/:id` | 管理員；永久刪除成績單與其所有明細。 |
 
 標題按 `/` 切分並修剪各段空白；拒絕空段。資料庫以唯一索引保護完整標題，重複回 `409 DUPLICATE_TITLE`。同份成績單內班級和座號唯一；CSV 錯誤回列號、欄名及原因，不回顯整筆資料。限制 HTTP body 為 1 MB、每份 5,000 筆。
 
 空白分數存 `null`，與實際 `0` 區分；前端表格與統計以 `0` 計入。只存解析後資料，不保留原始 CSV。現有 `note` 表只為保留舊資料，不掛 API；不要改寫舊 migration 或自行刪表。
+
+改名與取代保留成績單 ID；取代時重新驗證 CSV，以單一交易更新標題並替換明細。刪除明細與成績單也在同一交易完成。
 
 ## 認證與授權
 

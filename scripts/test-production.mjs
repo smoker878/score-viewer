@@ -149,6 +149,36 @@ try {
         60,
         6,
     ]);
+    const reportPath = `/api/reports/${id}`;
+    const replacement = {
+        title: `${sample.title}（修正）`,
+        csv: sample.csv.replace(",80,90,", ",85,90,"),
+    };
+    const preview = await post(`${reportPath}/preview`, replacement, cookie);
+    assert.equal(preview.status, 200);
+    assert.equal((await preview.json()).data.students, 1);
+    const update = await request(reportPath, {
+        method: "PATCH",
+        headers: {
+            Origin: origin,
+            Cookie: cookie,
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify(replacement),
+    });
+    assert.equal(update.status, 200);
+    assert.deepEqual((await update.json()).data, {
+        id,
+        title: replacement.title,
+    });
+    const updated = await request(reportPath);
+    assert.equal((await updated.json()).data.rows[0].scores[0], 85);
+    const remove = await request(reportPath, {
+        method: "DELETE",
+        headers: { Origin: origin, Cookie: cookie },
+    });
+    assert.equal(remove.status, 200);
+    assert.equal((await request(reportPath)).status, 404);
     console.log("Production smoke test passed.");
 } finally {
     await stop();

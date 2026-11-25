@@ -17,6 +17,7 @@ import { z } from "zod";
 
 import { RequestError } from "#/components/request-error";
 import { Button, buttonVariants } from "#/components/ui/button";
+import { ApiClientError } from "#/lib/api-error";
 
 import type { ReportItem } from "./api";
 import { reportQuery, reportsQuery } from "./api";
@@ -134,7 +135,10 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
         ? (search.report ?? list.data?.[0]?.id)
         : undefined;
     const report = useQuery(reportQuery(selected));
-    const rows = report.data?.rows ?? [];
+    const missing =
+        report.error instanceof ApiClientError && report.error.status === 404;
+    const data = missing ? undefined : report.data;
+    const rows = data?.rows ?? [];
     const classes = [...new Set(rows.map((row) => row.classroom))].sort(
         (a, b) => a.localeCompare(b, "zh-TW", { numeric: true }),
     );
@@ -187,7 +191,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                             })}
                         >
                             <Upload aria-hidden />
-                            上傳成績單
+                            成績單後台
                         </Link>
                         <Dialog.Root>
                             <Dialog.Trigger asChild>
@@ -304,20 +308,24 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                         <RequestError
                             error={report.error}
                             busy={report.isFetching}
-                            onRetry={() => void report.refetch()}
+                            onRetry={
+                                missing
+                                    ? undefined
+                                    : () => void report.refetch()
+                            }
                         />
                     )}
-                    {report.data && (
+                    {data && (
                         <div className="space-y-6">
                             <div className="space-y-2 rounded-xl bg-primary/5 p-4 sm:p-6">
                                 <p className="break-words text-sm text-muted-foreground">
-                                    {report.data.title
+                                    {data.title
                                         .split("/")
                                         .slice(0, -1)
                                         .join(" / ") || "成績單"}
                                 </p>
                                 <h1 className="break-all text-2xl font-semibold tracking-tight sm:text-3xl">
-                                    {report.data.title.split("/").at(-1)}
+                                    {data.title.split("/").at(-1)}
                                 </h1>
                                 <p className="text-sm text-muted-foreground">
                                     {classes.length} 個班級 · {rows.length}{" "}
@@ -404,7 +412,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                             </p>
                             {view === "/" ? (
                                 <ScoreTable
-                                    key={report.data.id}
+                                    key={data.id}
                                     rows={filtered}
                                     allRows={rows}
                                 />
@@ -420,7 +428,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                     }
                                 >
                                     <Charts
-                                        key={report.data.id}
+                                        key={data.id}
                                         rows={filtered}
                                         allRows={rows}
                                         selectedClasses={checked}

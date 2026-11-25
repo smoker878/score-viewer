@@ -47,8 +47,35 @@ export async function previewReport(json: { title: string; csv: string }) {
     return (await response.json()).data;
 }
 
+export async function previewReplacement(
+    id: number,
+    json: { title?: string; csv: string },
+) {
+    const response = await details.preview.$post({
+        param: { id: String(id) },
+        json,
+    });
+    if (!response.ok) throw await toApiError(response);
+    return (await response.json()).data;
+}
+
 export async function saveReport(json: { title: string; csv: string }) {
     const response = await reports.$post({ json });
+    if (!response.ok) throw await toApiError(response);
+    return (await response.json()).data;
+}
+
+export async function updateReport(
+    id: number,
+    json: { title?: string; csv?: string },
+) {
+    const response = await details.$patch({ param: { id: String(id) }, json });
+    if (!response.ok) throw await toApiError(response);
+    return (await response.json()).data;
+}
+
+export async function deleteReport(id: number) {
+    const response = await details.$delete({ param: { id: String(id) } });
     if (!response.ok) throw await toApiError(response);
     return (await response.json()).data;
 }

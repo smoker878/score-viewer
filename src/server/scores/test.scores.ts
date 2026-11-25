@@ -15,10 +15,18 @@ function get(path: string) {
     return app.request(`${origin}/api/${path}`, undefined, bindings);
 }
 function post(path: string, body: unknown, cookie = "") {
+    return write("POST", path, body, cookie);
+}
+function write(
+    method: "POST" | "PATCH" | "DELETE",
+    path: string,
+    body?: unknown,
+    cookie = "",
+) {
     return app.request(
         `${origin}/api/${path}`,
         {
-            method: "POST",
+            method,
             headers: {
                 Cookie: cookie,
                 Origin: origin,
@@ -69,12 +77,24 @@ describe("Grade report API", () => {
         expect((await get("reports")).status).toBe(200);
         expect((await post("reports", input)).status).toBe(401);
         expect((await post("reports/preview", input)).status).toBe(401);
+        expect((await post("reports/1/preview", input)).status).toBe(401);
+        expect((await write("PATCH", "reports/1", input)).status).toBe(401);
+        expect((await write("DELETE", "reports/1")).status).toBe(401);
         const cookie = await adminCookie("demoted");
         sqlite
             .prepare("UPDATE user SET is_admin = 0 WHERE username = ?")
             .run("demoted");
         expect((await post("reports", input, cookie)).status).toBe(403);
         expect((await post("reports/preview", input, cookie)).status).toBe(403);
+        expect((await post("reports/1/preview", input, cookie)).status).toBe(
+            403,
+        );
+        expect((await write("PATCH", "reports/1", input, cookie)).status).toBe(
+            403,
+        );
+        expect(
+            (await write("DELETE", "reports/1", undefined, cookie)).status,
+        ).toBe(403);
     });
 
     it("previews without writing, rejects invalid input atomically and enforces unique full titles", async () => {
@@ -122,5 +142,151 @@ describe("Grade report API", () => {
         expect(data.rows).toHaveLength(2);
         expect(data.rows[0].scores).toEqual([0, 90.5, 80, null, 60, 6]);
         expect((await get("reports/1234")).status).toBe(404);
+    });
+
+    it("renames, previews and replaces a report without changing its ID, then deletes only that report", async () => {
+        const cookie = await adminCookie("manager");
+        const original = { title: "管理/初版", csv };
+        const created = await post("reports", original, cookie);
+        expect(created.status).toBe(201);
+        const {
+            data: { id },
+        } = await created.json();
+        const path = `reports/${id}`;
+        const before = (await (await get(path)).json()).data;
+        const other = await post(
+            "reports",
+            { title: "管理/保留", csv },
+            cookie,
+        );
+        expect(other.status).toBe(201);
+        const { data: kept } = await other.json();
+
+        const renamed = await write(
+            "PATCH",
+            path,
+            { title: " 管理 / 新版 " },
+            cookie,
+        );
+        expect(renamed.status).toBe(200);
+        const title = "管理/新版";
+        expect(await (await get(path)).json()).toMatchObject({
+            data: { ...before, title },
+        });
+        const invalid = await write(
+            "PATCH",
+            path,
+            { title: "管理/錯誤", csv: "invalid" },
+            cookie,
+        );
+        expect(invalid.status).toBe(400);
+        expect(await invalid.json()).toMatchObject({
+            error: { code: "INVALID_CSV" },
+        });
+        const replacement = `${header}\n201,1,虛構學生,15,90.5,80,,60,6`;
+        const duplicate = await write(
+            "PATCH",
+            path,
+            { title: kept.title, csv: replacement },
+            cookie,
+        );
+        expect(duplicate.status).toBe(409);
+        expect(await duplicate.json()).toMatchObject({
+            error: { code: "DUPLICATE_TITLE" },
+        });
+        expect(
+            (
+                await post(
+                    `${path}/preview`,
+                    { title: kept.title, csv: replacement },
+                    cookie,
+                )
+            ).status,
+        ).toBe(409);
+
+        const preview = await post(
+            `${path}/preview`,
+            { csv: replacement },
+            cookie,
+        );
+        expect(preview.status).toBe(200);
+        expect(await preview.json()).toMatchObject({
+            data: { title, students: 1, classrooms: 1, missing: 1 },
+        });
+        expect(await (await get(path)).json()).toMatchObject({
+            data: { ...before, title },
+        });
+        sqlite.exec(
+            "CREATE TEMP TRIGGER fail_score_insert BEFORE INSERT ON score_row BEGIN SELECT RAISE(ABORT, 'test rollback'); END",
+        );
+        try {
+            const failed = await write(
+                "PATCH",
+                path,
+                { title: "管理/不應儲存", csv: replacement },
+                cookie,
+            );
+            expect(failed.status).toBe(500);
+            expect(await (await get(path)).json()).toMatchObject({
+                data: { ...before, title },
+            });
+        } finally {
+            sqlite.exec("DROP TRIGGER fail_score_insert");
+        }
+        const latestTitle = "管理/另一位管理員改名";
+        expect(
+            (await write("PATCH", path, { title: latestTitle }, cookie)).status,
+        ).toBe(200);
+        const updated = await write(
+            "PATCH",
+            path,
+            { csv: replacement },
+            cookie,
+        );
+        expect(updated.status).toBe(200);
+        const { data: after } = await (await get(path)).json();
+        expect(after).toMatchObject({
+            id,
+            title: latestTitle,
+            rows: [{ name: "虛構學生", scores: [15, 90.5, 80, null, 60, 6] }],
+        });
+        expect(after.rows).toHaveLength(1);
+
+        sqlite.exec(
+            "CREATE TEMP TRIGGER fail_report_delete BEFORE DELETE ON score_report BEGIN SELECT RAISE(ABORT, 'test rollback'); END",
+        );
+        try {
+            expect(
+                (await write("DELETE", path, undefined, cookie)).status,
+            ).toBe(500);
+            expect(await (await get(path)).json()).toMatchObject({
+                data: after,
+            });
+        } finally {
+            sqlite.exec("DROP TRIGGER fail_report_delete");
+        }
+        const deleted = await write("DELETE", path, undefined, cookie);
+        expect(deleted.status).toBe(200);
+        expect((await get(path)).status).toBe(404);
+        expect((await get(`reports/${kept.id}`)).status).toBe(200);
+        expect((await (await get("reports")).json()).data).not.toContainEqual({
+            id,
+            title: latestTitle,
+        });
+        expect(
+            sqlite
+                .prepare("SELECT id FROM score_row WHERE report_id = ?")
+                .all(id),
+        ).toHaveLength(0);
+        expect((await write("DELETE", path, undefined, cookie)).status).toBe(
+            404,
+        );
+        expect((await write("PATCH", path, { title }, cookie)).status).toBe(
+            404,
+        );
+        expect(
+            (await post(`${path}/preview`, { title, csv: replacement }, cookie))
+                .status,
+        ).toBe(404);
     });
 });
