@@ -6,6 +6,8 @@ import { pdfMetrics, pdfRankColumns, pdfScopeLabel } from "./report-options";
 
 const classOrder = new Intl.Collator("zh-TW", { numeric: true });
 
+type PdfColumn = { label: string; widthPt?: number };
+
 export function buildPdfReport(request: PdfRequest) {
     const { title, scope, sort } = request;
     const rows = request.rows
@@ -31,25 +33,18 @@ export function buildPdfReport(request: PdfRequest) {
         request.ranks.includes(key),
     );
     const ranks = rankColumns.length ? rankScores(request.rows) : undefined;
+    const columns: PdfColumn[] = [
+        { label: "班級", widthPt: 52 },
+        { label: "座號", widthPt: 32 },
+        { label: "姓名", widthPt: 72 },
+        ...metrics.map(({ label }) => ({ label })),
+        ...rankColumns.map(({ label }) => ({ label })),
+    ];
 
     return {
         title,
         scope: pdfScopeLabel(scope),
-        columns: [
-            { label: "班級", weight: 1.4, numeric: false },
-            { label: "座號", weight: 1.1, numeric: true },
-            { label: "姓名", weight: 2.4, numeric: false },
-            ...metrics.map(({ label }) => ({
-                label,
-                weight: 1,
-                numeric: true,
-            })),
-            ...rankColumns.map(({ label }) => ({
-                label,
-                weight: 1,
-                numeric: true,
-            })),
-        ],
+        columns,
         rows: rows.map((row) => ({
             id: row.id,
             values: [
