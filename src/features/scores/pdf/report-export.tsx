@@ -8,19 +8,24 @@ import { Label } from "#/components/ui/label";
 import type { ScoreEntry } from "../api";
 import { FilterOption, toggleOption } from "../filters";
 import type { PdfRank, PdfRequest, PdfResult, PdfSort } from "./report-options";
-import { pdfMetrics, pdfRankColumns, pdfScopeLabel } from "./report-options";
+import { pdfMetrics, pdfRankColumns } from "./report-options";
 
-function downloadPdf(bytes: ArrayBuffer, filename: string) {
+function showPdf(preview: Window, bytes: ArrayBuffer) {
     const url = URL.createObjectURL(
         new Blob([bytes], { type: "application/pdf" }),
     );
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${filename.replace(/[/\\?%*:|"<>\s]/g, "－")}.pdf`;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    try {
+        preview.location.replace(url);
+    } catch (error) {
+        URL.revokeObjectURL(url);
+        throw error;
+    }
+    // Keep the PDF available for the viewer until the preview tab closes.
+    const timer = window.setInterval(() => {
+        if (!preview.closed) return;
+        URL.revokeObjectURL(url);
+        window.clearInterval(timer);
+    }, 1_000);
 }
 
 export function ReportExport({
@@ -43,9 +48,9 @@ export function ReportExport({
     );
     const [sort, setSort] = useState<PdfSort>("seat");
     const [status, setStatus] = useState<
-        "idle" | "running" | "failed" | "done"
+        "idle" | "running" | "blocked" | "closed" | "failed" | "done"
     >("idle");
-    const running = useRef<Worker | null>(null);
+    const cancelPending = useRef<(() => void) | null>(null);
     const busy = status === "running";
     const selectedClass = classes.includes(classroom) ? classroom : "";
     const scope =
@@ -67,45 +72,61 @@ export function ReportExport({
 
     useEffect(
         () => () => {
-            running.current?.terminate();
-            running.current = null;
+            cancelPending.current?.();
         },
         [],
     );
 
     function generate() {
-        if (running.current || problem) return;
-        setStatus("running");
+        if (cancelPending.current || problem) return;
+        // Open during the submit gesture; the Worker finishes asynchronously.
+        const preview = window.open("about:blank", "_blank");
+        if (!preview) {
+            setStatus("blocked");
+            return;
+        }
         try {
+            preview.opener = null;
+            preview.document.documentElement.lang = "zh-Hant";
+            preview.document.title = "正在產生 PDF…";
+            preview.document.body.textContent = "正在產生 PDF…";
+            setStatus("running");
             const worker = new Worker(
                 new URL("./report.worker.ts", import.meta.url),
                 { type: "module" },
             );
-            running.current = worker;
+            const cancel = () => {
+                if (finish()) preview.close();
+            };
             function finish() {
-                if (running.current !== worker) return false;
+                if (cancelPending.current !== cancel) return false;
                 worker.terminate();
-                running.current = null;
+                cancelPending.current = null;
                 return true;
             }
-            function fail() {
-                if (finish()) setStatus("failed");
-            }
+            const fail = () => {
+                if (!finish()) return;
+                preview.close();
+                setStatus("failed");
+            };
+            cancelPending.current = cancel;
             worker.onerror = fail;
             worker.onmessageerror = fail;
             worker.onmessage = ({ data }: MessageEvent<PdfResult>) => {
-                if (!finish()) return;
                 if ("failed" in data) {
-                    setStatus("failed");
+                    fail();
+                    return;
+                }
+                if (!finish()) return;
+                if (preview.closed) {
+                    setStatus("closed");
                     return;
                 }
                 try {
-                    downloadPdf(
-                        data.bytes,
-                        `${title}－${pdfScopeLabel(scope)}`,
-                    );
+                    showPdf(preview, data.bytes);
                     setStatus("done");
                 } catch {
+                    preview.close();
                     setStatus("failed");
                 }
             };
@@ -118,8 +139,8 @@ export function ReportExport({
                 sort,
             } satisfies PdfRequest);
         } catch {
-            running.current?.terminate();
-            running.current = null;
+            if (cancelPending.current) cancelPending.current();
+            else preview.close();
             setStatus("failed");
         }
     }
@@ -128,8 +149,7 @@ export function ReportExport({
         <Dialog.Root
             onOpenChange={(open) => {
                 if (open) return;
-                running.current?.terminate();
-                running.current = null;
+                cancelPending.current?.();
                 setStatus("idle");
             }}
         >
@@ -152,7 +172,7 @@ export function ReportExport({
                         </Dialog.Title>
                         <Dialog.Description className="text-sm text-muted-foreground">
                             PDF
-                            包含所選範圍的箱型圖與完整成績表，不受畫面搜尋或分頁影響。
+                            包含所選範圍的箱型圖與完整成績表，不受畫面搜尋或分頁影響。產生後會在新分頁開啟。
                         </Dialog.Description>
                     </div>
                     <form
@@ -283,16 +303,22 @@ export function ReportExport({
                             {busy
                                 ? "正在產生 PDF，資料較多時可能需要一些時間…"
                                 : status === "done"
-                                  ? "已送出 PDF 下載。"
+                                  ? "已在新分頁開啟 PDF。"
                                   : (problem ??
                                     `將匯出 ${count.toLocaleString("zh-TW")} 位學生的成績。`)}
                         </output>
-                        {status === "failed" && (
+                        {(status === "failed" ||
+                            status === "blocked" ||
+                            status === "closed") && (
                             <p
                                 role="alert"
                                 className="text-sm text-destructive"
                             >
-                                無法產生 PDF，請再試一次。
+                                {status === "blocked"
+                                    ? "瀏覽器封鎖了新分頁，請允許本站開啟彈出式視窗後再試一次。"
+                                    : status === "closed"
+                                      ? "預覽分頁已關閉，請重新產生 PDF。"
+                                      : "無法產生 PDF，請再試一次。"}
                             </p>
                         )}
                         <div className="flex flex-wrap justify-end gap-2">
@@ -310,11 +336,7 @@ export function ReportExport({
                                 disabled={busy || !!problem}
                                 className="min-h-11"
                             >
-                                {busy
-                                    ? "產生中…"
-                                    : status === "failed"
-                                      ? "重試下載"
-                                      : "下載 PDF"}
+                                {busy ? "產生中…" : "產生PDF"}
                             </Button>
                         </div>
                     </form>
