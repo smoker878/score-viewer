@@ -9,6 +9,8 @@ import { securityHeaders } from "./src/server/lib/security.ts";
 
 const config = defineConfig({
     resolve: { tsconfigPaths: true },
+    // A lazy Worker is not part of Vite's initial dependency scan.
+    optimizeDeps: { include: ["@formepdf/core/worker", "@formepdf/react"] },
     server: {
         host: process.env.HOST || "127.0.0.1",
         port: Number(process.env.PORT || 3000),
@@ -31,7 +33,13 @@ const config = defineConfig({
             },
             routeRules: { "/**": { headers: securityHeaders } },
         }),
-        viteReact(),
+        viteReact({
+            // PDF JSX runs in a Worker, which has no window for Fast Refresh.
+            refreshExclude: [
+                /\/node_modules\//,
+                /\/src\/features\/scores\/pdf\/(?:report-document|pdfcn-data-table)\.tsx$/,
+            ],
+        }),
     ],
 });
 

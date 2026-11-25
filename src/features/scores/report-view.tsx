@@ -22,6 +22,7 @@ import { ApiClientError } from "#/lib/api-error";
 import type { ReportItem } from "./api";
 import { reportQuery, reportsQuery } from "./api";
 import { FilterOption, toggleOption } from "./filters";
+import { ReportExport } from "./pdf/report-export";
 import { ScoreTable } from "./score-table";
 
 const Charts = lazy(() =>
@@ -334,7 +335,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                             </div>
                             <nav
                                 aria-label="成績單頁面"
-                                className="flex gap-2 border-b pb-3"
+                                className="flex flex-wrap gap-2 border-b pb-3"
                             >
                                 <Link
                                     to="/"
@@ -368,6 +369,12 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                     <ChartNoAxesCombined aria-hidden />
                                     圖表
                                 </Link>
+                                <ReportExport
+                                    key={data.id}
+                                    title={data.title}
+                                    rows={rows}
+                                    classes={classes}
+                                />
                             </nav>
                             <fieldset className="space-y-2">
                                 <legend className="text-sm font-semibold">
