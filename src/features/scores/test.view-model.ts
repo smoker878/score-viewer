@@ -1,6 +1,12 @@
 import { expect, it } from "vitest";
 
-import { scoreBuckets, scoreOf, summarize, totalScore } from "./view-model";
+import {
+    rankScores,
+    scoreBuckets,
+    scoreOf,
+    summarize,
+    totalScore,
+} from "./view-model";
 
 const rows = [
     {
@@ -36,4 +42,21 @@ it("bins non-integers and assigns the maximum to the last bin", () => {
     expect(buckets[0].value).toBe(2);
     expect(buckets[1].value).toBe(1);
     expect(buckets.at(-1)?.value).toBe(1);
+});
+
+it("ranks by total across the grade and within each class with competition ties", () => {
+    const entries = [
+        { ...rows[0], id: 1, classroom: "201", scores: [0, null] },
+        { ...rows[0], id: 2, classroom: "202", scores: [95] },
+        { ...rows[0], id: 3, classroom: "201", scores: [89.9, 0.1] },
+        { ...rows[0], id: 4, classroom: "202", scores: [90] },
+        { ...rows[0], id: 5, classroom: "201", scores: [90] },
+    ];
+    const ranks = rankScores(entries);
+    expect(ranks.get(1)).toEqual({ gradeRank: 5, classRank: 3 });
+    expect(ranks.get(2)).toEqual({ gradeRank: 1, classRank: 1 });
+    expect(ranks.get(3)).toEqual({ gradeRank: 2, classRank: 1 });
+    expect(ranks.get(4)).toEqual({ gradeRank: 2, classRank: 2 });
+    expect(ranks.get(5)).toEqual({ gradeRank: 2, classRank: 1 });
+    expect(entries.map(({ id }) => id)).toEqual([1, 2, 3, 4, 5]);
 });

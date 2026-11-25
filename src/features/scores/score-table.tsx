@@ -17,9 +17,15 @@ import { subjects, total } from "#/shared/score-subjects";
 
 import type { ScoreEntry } from "./api";
 import { FilterOption } from "./filters";
-import { formatScore, scoreOf } from "./view-model";
+import { formatScore, rankScores, scoreOf } from "./view-model";
 
-const column = createColumnHelper<ScoreEntry>();
+type TableRow = ScoreEntry & { gradeRank?: number; classRank?: number };
+const column = createColumnHelper<TableRow>();
+const optionalFields = [
+    ...subjects.map(({ label }) => ({ id: label, label })),
+    { id: "gradeRank", label: "總排名" },
+    { id: "classRank", label: "班排" },
+];
 const columns = [
     column.accessor("classroom", { header: "班級" }),
     column.accessor("seat", { header: "座號" }),
@@ -28,14 +34,7 @@ const columns = [
         column.accessor((row) => scoreOf(row, index), {
             id: label,
             header: label,
-            cell: ({ getValue, row }) =>
-                row.original.scores[index] === null ? (
-                    <span title="原始欄位空白，按 0 分計">
-                        0<span className="text-muted-foreground">*</span>
-                    </span>
-                ) : (
-                    formatScore(getValue())
-                ),
+            cell: ({ getValue }) => formatScore(getValue()),
         }),
     ),
     column.accessor((row) => scoreOf(row, -1), {
@@ -43,23 +42,31 @@ const columns = [
         header: total.label,
         cell: ({ getValue }) => <strong>{formatScore(getValue())}</strong>,
     }),
+    column.accessor("gradeRank", { header: "總排名", sortDescFirst: false }),
+    column.accessor("classRank", { header: "班排", sortDescFirst: false }),
 ];
 
-export function ScoreTable({ rows }: { rows: ScoreEntry[] }) {
+export function ScoreTable({
+    rows,
+    allRows,
+}: {
+    rows: ScoreEntry[];
+    allRows: ScoreEntry[];
+}) {
     const [columnVisibility, setColumnVisibility] = useState<
         Record<string, boolean>
     >({});
     const [search, setSearch] = useState("");
-    const data = useMemo(
-        () =>
-            rows.filter((row) => {
-                const text = search.trim();
-                return (
-                    row.name.includes(text) || String(row.seat).includes(text)
-                );
-            }),
-        [rows, search],
-    );
+    const ranks = useMemo(() => rankScores(allRows), [allRows]);
+    const data = useMemo(() => {
+        const text = search.trim();
+        return rows
+            .filter(
+                (row) =>
+                    row.name.includes(text) || String(row.seat).includes(text),
+            )
+            .map((row) => ({ ...row, ...ranks.get(row.id) }));
+    }, [ranks, rows, search]);
     const table = useReactTable({
         columns,
         data,
@@ -71,21 +78,23 @@ export function ScoreTable({ rows }: { rows: ScoreEntry[] }) {
         getSortedRowModel: getSortedRowModel(),
         getPaginationRowModel: getPaginationRowModel(),
     });
+    const { pageIndex, pageSize } = table.getState().pagination;
     return (
         <section className="space-y-4">
             <fieldset className="space-y-2">
-                <legend className="text-sm font-semibold">顯示科目</legend>
+                <legend className="text-sm font-semibold">顯示欄位</legend>
                 <div className="flex flex-wrap gap-2">
-                    {subjects.map(({ label }) => (
+                    {optionalFields.map(({ id, label }) => (
                         <FilterOption
-                            key={label}
-                            checked={columnVisibility[label] !== false}
-                            onChange={(value) =>
+                            key={id}
+                            checked={columnVisibility[id] !== false}
+                            onChange={(value) => {
+                                if (!value) table.getColumn(id)?.clearSorting();
                                 setColumnVisibility((previous) => ({
                                     ...previous,
-                                    [label]: value,
-                                }))
-                            }
+                                    [id]: value,
+                                }));
+                            }}
                         >
                             {label}
                         </FilterOption>
@@ -101,12 +110,18 @@ export function ScoreTable({ rows }: { rows: ScoreEntry[] }) {
                     onChange={(event) => setSearch(event.target.value)}
                 />
             </div>
-            <div className="overflow-x-auto rounded-lg border bg-card">
+            <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
                 <table className="w-full whitespace-nowrap text-sm">
                     <caption className="sr-only">學生成績明細</caption>
-                    <thead className="bg-muted/55 text-muted-foreground">
+                    <thead className="bg-primary/5 text-muted-foreground">
                         {table.getHeaderGroups().map((group) => (
                             <tr key={group.id}>
+                                <th
+                                    scope="col"
+                                    className="px-4 text-right font-medium"
+                                >
+                                    序號
+                                </th>
                                 {group.headers.map((header) => {
                                     const sort = header.column.getIsSorted();
                                     const Icon =
@@ -123,7 +138,7 @@ export function ScoreTable({ rows }: { rows: ScoreEntry[] }) {
                                         <th
                                             key={header.id}
                                             scope="col"
-                                            className={`px-1 ${numeric ? "text-right" : "text-left"}`}
+                                            className={`px-1 ${numeric ? "text-right" : "text-left"} ${sort || header.column.id === "total" ? "bg-primary/5 text-primary" : ""}`}
                                             aria-sort={
                                                 sort === "asc"
                                                     ? "ascending"
@@ -154,15 +169,18 @@ export function ScoreTable({ rows }: { rows: ScoreEntry[] }) {
                         ))}
                     </thead>
                     <tbody>
-                        {table.getRowModel().rows.map((row) => (
+                        {table.getRowModel().rows.map((row, index) => (
                             <tr
                                 key={row.original.id}
-                                className="border-t hover:bg-muted/40"
+                                className="border-t hover:bg-primary/5"
                             >
+                                <td className="px-4 py-2.5 text-right text-muted-foreground tabular-nums">
+                                    {pageIndex * pageSize + index + 1}
+                                </td>
                                 {row.getVisibleCells().map((cell) => (
                                     <td
                                         key={cell.id}
-                                        className={`px-4 py-2.5 ${["classroom", "name"].includes(cell.column.id) ? "text-left" : "text-right tabular-nums"}`}
+                                        className={`px-4 py-2.5 ${["classroom", "name"].includes(cell.column.id) ? "text-left" : "text-right tabular-nums"} ${cell.column.id === "total" ? "bg-primary/5 text-primary" : ""}`}
                                     >
                                         {flexRender(
                                             cell.column.columnDef.cell,
@@ -176,7 +194,7 @@ export function ScoreTable({ rows }: { rows: ScoreEntry[] }) {
                             <tr>
                                 <td
                                     colSpan={
-                                        table.getVisibleLeafColumns().length
+                                        table.getVisibleLeafColumns().length + 1
                                     }
                                     className="px-4 py-8 text-center text-muted-foreground"
                                 >
@@ -191,7 +209,9 @@ export function ScoreTable({ rows }: { rows: ScoreEntry[] }) {
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
                 <p aria-live="polite">
-                    {data.length} 筆 · * 缺分以 0 計入總成績
+                    {search.trim()
+                        ? `找到 ${data.length} 人／目前範圍共 ${rows.length} 人`
+                        : `共 ${data.length} 人`}
                 </p>
                 {table.getPageCount() > 1 && (
                     <div className="flex items-center gap-2">

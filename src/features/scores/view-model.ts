@@ -13,6 +13,31 @@ export function scoreOf(row: ScoreEntry, index: number) {
     return index < 0 ? totalScore(row.scores) : (row.scores[index] ?? 0);
 }
 
+export function rankScores(rows: readonly ScoreEntry[]) {
+    const ordered = rows
+        .map(({ id, classroom, scores }) => ({
+            id,
+            classroom,
+            total: totalScore(scores),
+        }))
+        .sort((a, b) => b.total - a.total);
+    const classes = new Map<
+        string,
+        { count: number; total: number; rank: number }
+    >();
+    const ranks = new Map<number, { gradeRank: number; classRank: number }>();
+    let gradeRank = 0;
+    ordered.forEach(({ id, classroom, total }, index) => {
+        if (ordered[index - 1]?.total !== total) gradeRank = index + 1;
+        const previous = classes.get(classroom);
+        const count = (previous?.count ?? 0) + 1;
+        const classRank = previous?.total === total ? previous.rank : count;
+        classes.set(classroom, { count, total, rank: classRank });
+        ranks.set(id, { gradeRank, classRank });
+    });
+    return ranks;
+}
+
 export function missingOf(row: ScoreEntry, index: number) {
     return index < 0 ? row.scores.includes(null) : row.scores[index] === null;
 }

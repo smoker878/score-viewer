@@ -141,6 +141,13 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
     const filtered = all
         ? rows
         : rows.filter((row) => checked.includes(row.classroom));
+    const scope = all
+        ? "全年級"
+        : checked.length === 1
+          ? `${checked[0]} 班`
+          : checked.length
+            ? `所選 ${checked.length} 班`
+            : "未選班級";
     const setClasses = (value: string[]) => {
         void navigate({
             to: view,
@@ -155,7 +162,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
     const pageLink = { report: selected, classes: search.classes };
 
     return (
-        <div className="min-h-screen bg-muted/30">
+        <div className="min-h-screen bg-linear-to-b from-primary/8 to-muted/30">
             <header className="border-b bg-background">
                 <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
                     <Link
@@ -220,7 +227,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                         )}
                     </nav>
                 </aside>
-                <main className="min-w-0 rounded-xl border bg-card p-4 sm:p-6">
+                <main className="min-w-0 rounded-xl border bg-card p-4 shadow-xs sm:p-6">
                     {selected === undefined && (
                         <div className="space-y-3 py-10 text-center">
                             <FileSpreadsheet
@@ -257,7 +264,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                     )}
                     {report.data && (
                         <div className="space-y-6">
-                            <div className="space-y-2">
+                            <div className="space-y-2 rounded-xl bg-primary/5 p-4 sm:p-6">
                                 <p className="break-words text-sm text-muted-foreground">
                                     {report.data.title
                                         .split("/")
@@ -347,10 +354,14 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                     ))}
                                 </div>
                             </fieldset>
+                            <p className="inline-flex rounded-full bg-primary/8 px-3 py-1 text-sm font-medium text-primary">
+                                目前範圍：{scope} · {filtered.length} 人
+                            </p>
                             {view === "/" ? (
                                 <ScoreTable
                                     key={report.data.id}
                                     rows={filtered}
+                                    allRows={rows}
                                 />
                             ) : (
                                 <Suspense

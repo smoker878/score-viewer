@@ -1,9 +1,12 @@
 import { barX, defineChart } from "@tanstack/charts";
 import { boxRows, boxX } from "@tanstack/charts/box";
-import { Chart } from "@tanstack/charts/react";
+import { Chart } from "@tanstack/charts/react/tooltip";
 import { ruleX } from "@tanstack/charts/rule";
 import { scaleBand } from "@tanstack/charts/scales/band";
 import { scaleLinear } from "@tanstack/charts/scales/linear";
+import { text } from "@tanstack/charts/text";
+import { tooltip } from "@tanstack/charts/tooltip";
+import { portal } from "@tanstack/charts/tooltip/portal";
 import { useState } from "react";
 
 import { Button } from "#/components/ui/button";
@@ -18,13 +21,7 @@ import { subjects, total } from "#/shared/score-subjects";
 
 import type { ScoreEntry } from "./api";
 import { FilterOption, toggleOption } from "./filters";
-import {
-    formatScore,
-    missingOf,
-    scoreBuckets,
-    scoreOf,
-    summarize,
-} from "./view-model";
+import { formatScore, scoreBuckets, scoreOf, summarize } from "./view-model";
 
 const metrics = [
     ...subjects.map((subject, index) => ({ ...subject, index })),
@@ -33,6 +30,7 @@ const metrics = [
 const fill = "var(--score-chart-fill)";
 const stroke = "var(--score-chart-stroke)";
 const referenceColor = "var(--score-chart-reference)";
+const averageColor = "var(--score-chart-average)";
 type Series = { label: string; rows: ScoreEntry[]; index: number };
 type Bar = { label: string; value: number };
 
@@ -45,26 +43,92 @@ function BoxPanel({
     max: number;
     series: Series[];
 }) {
-    const points = series.flatMap(({ label, rows, index }) =>
-        rows.map((row) => ({
-            label,
-            value: scoreOf(row, index),
-            missing: missingOf(row, index),
-        })),
-    );
+    const stats = new Map<
+        string,
+        { lowest: number; highest: number; average: number }
+    >();
+    const points = series.flatMap(({ label, rows, index }) => {
+        let lowest = Infinity;
+        let highest = -Infinity;
+        let sum = 0;
+        const observations = rows.map((row) => {
+            const value = scoreOf(row, index);
+            lowest = Math.min(lowest, value);
+            highest = Math.max(highest, value);
+            sum += value;
+            return { key: `${label}:${row.id}`, label, value };
+        });
+        if (observations.length) {
+            stats.set(label, { lowest, highest, average: sum / rows.length });
+        }
+        return observations;
+    });
+    const summaries = boxRows(points, {
+        category: "label",
+        value: "value",
+    }).flatMap((item) => {
+        const values = stats.get(item.category);
+        if (item.kind !== "summary" || !values) return [];
+        return [
+            {
+                category: item.category,
+                average: values.average,
+                rows: [
+                    { label: "最高", value: formatScore(values.highest) },
+                    { label: "最低", value: formatScore(values.lowest) },
+                    { label: "平均", value: formatScore(values.average) },
+                    { label: "中位數", value: formatScore(item.median) },
+                    {
+                        label: "中間 50%",
+                        value: `${formatScore(item.q1)}–${formatScore(item.q3)}`,
+                    },
+                    { label: "人數", value: `${item.count} 人` },
+                ],
+            },
+        ];
+    });
+    const byCategory = new Map(summaries.map((item) => [item.category, item]));
     const definition = defineChart({
         marks: [
-            boxX(points, { x: "value", y: "label", fill, stroke, inset: 4 }),
+            boxX(points, {
+                x: "value",
+                y: "label",
+                key: "key",
+                fill,
+                stroke,
+                inset: 4,
+            }),
+            text(summaries, {
+                x: "average",
+                y: "category",
+                key: "category",
+                text: () => "▲",
+                dy: 12,
+                fontSize: 11,
+                fill: averageColor,
+            }),
         ],
         scales: {
-            x: { scale: scaleLinear, domain: [0, max], grid: true },
+            x: { scale: scaleLinear().domain([0, max]), grid: true },
             y: { scale: () => scaleBand<string>().padding(0.35) },
         },
+        tooltip: {
+            use: tooltip,
+            portal,
+            placement: ["right", "left", "bottom", "top"],
+            content: (_points, { primaryPoint }) => {
+                const category = primaryPoint?.yValue;
+                const item =
+                    typeof category === "string"
+                        ? byCategory.get(category)
+                        : undefined;
+                return { title: item?.category, rows: item?.rows ?? [] };
+            },
+        },
     });
-    const summaries = boxRows(points, { category: "label", value: "value" });
     return (
-        <div className="min-w-0 rounded-lg border bg-card p-3 sm:p-4">
-            <h3 className="mb-2 text-sm font-semibold">{title}</h3>
+        <div className="min-w-0 rounded-xl border bg-card p-3 shadow-xs sm:p-4">
+            <h3 className="mb-2 text-sm font-semibold text-primary">{title}</h3>
             <Chart
                 definition={definition}
                 height={Math.max(138, series.length * 34 + 54)}
@@ -75,29 +139,24 @@ function BoxPanel({
                     查看箱型圖數值
                 </summary>
                 <ul className="space-y-2 py-2">
-                    {summaries
-                        .filter((item) => item.kind === "summary")
-                        .map((item) => (
-                            <li
-                                key={item.category}
-                                className="rounded-md bg-muted/55 px-3 py-2"
-                            >
-                                <strong>{item.category}</strong>：中位數{" "}
-                                {formatScore(item.median)}，中間 50%{" "}
-                                {formatScore(item.q1)}–{formatScore(item.q3)}，
-                                鬚端 {formatScore(item.whiskerLow)}–
-                                {formatScore(item.whiskerHigh)} · {item.count}{" "}
-                                人（缺分{" "}
-                                {
-                                    points.filter(
-                                        (point) =>
-                                            point.label === item.category &&
-                                            point.missing,
-                                    ).length
-                                }{" "}
-                                人）
-                            </li>
-                        ))}
+                    {summaries.map((item) => (
+                        <li
+                            key={item.category}
+                            className="rounded-md bg-primary/5 px-3 py-2"
+                        >
+                            <strong>{item.category}</strong>
+                            <dl className="mt-1 flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
+                                {item.rows.map(({ label, value }) => (
+                                    <div className="flex gap-1" key={label}>
+                                        <dt className="text-muted-foreground">
+                                            {label}
+                                        </dt>
+                                        <dd>{value}</dd>
+                                    </div>
+                                ))}
+                            </dl>
+                        </li>
+                    ))}
                 </ul>
             </details>
         </div>
@@ -131,19 +190,18 @@ function Bars({
                   ],
         scales: {
             x: {
-                scale: scaleLinear,
-                domain: [
+                scale: scaleLinear().domain([
                     0,
                     max ?? Math.max(1, ...data.map((item) => item.value)),
-                ],
+                ]),
                 grid: true,
             },
             y: { scale: () => scaleBand<string>().padding(0.34) },
         },
     });
     return (
-        <section className="min-w-0 rounded-lg border bg-card p-3 sm:p-4">
-            <h3 className="text-sm font-semibold">{title}</h3>
+        <section className="min-w-0 rounded-xl border bg-card p-3 shadow-xs sm:p-4">
+            <h3 className="text-sm font-semibold text-primary">{title}</h3>
             {reference !== undefined && (
                 <p className="mt-1 text-sm text-muted-foreground">
                     參考線：全年級平均 {formatScore(reference)} {unit}
@@ -216,48 +274,81 @@ export function ScoreCharts({
                         箱型圖
                     </h2>
                     <p className="mt-1 text-sm text-muted-foreground">
-                        比較中位數、中間 50% 的分布與離群值。缺分以 0 計入。
+                        比較各科或各班的分數分布。移到圖上或點按可查看數值。
                     </p>
-                </div>
-                <fieldset className="space-y-2">
-                    <legend className="text-sm font-semibold">比較科目</legend>
-                    <div className="flex flex-wrap gap-2">
-                        {metrics.map(({ index, label }) => (
-                            <FilterOption
-                                key={index}
-                                checked={selected.includes(index)}
-                                onChange={(value) =>
-                                    setSelected(
-                                        toggleOption(selected, index, value),
-                                    )
-                                }
+                    <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                        <li className="flex items-center gap-2">
+                            <span
+                                className="text-(--score-chart-average)"
+                                aria-hidden
                             >
-                                {label}
-                            </FilterOption>
-                        ))}
-                    </div>
-                </fieldset>
-                <fieldset
-                    className="flex flex-wrap gap-2"
-                    aria-label="箱型圖分組"
-                >
-                    <Button
-                        variant={!split ? "default" : "outline"}
-                        className="min-h-11"
-                        aria-pressed={!split}
-                        onClick={() => setSplit(false)}
+                                ▲
+                            </span>
+                            平均值
+                        </li>
+                        <li className="flex items-center gap-2">
+                            <span
+                                className="h-3 w-0.5 bg-(--score-chart-stroke)"
+                                aria-hidden
+                            />
+                            中位數
+                        </li>
+                        <li className="flex items-center gap-2">
+                            <span
+                                className="h-2.5 w-4 rounded-xs border border-(--score-chart-stroke) bg-(--score-chart-fill)"
+                                aria-hidden
+                            />
+                            中間 50%
+                        </li>
+                    </ul>
+                </div>
+                <div className="space-y-3 rounded-xl bg-primary/5 p-3 sm:p-4">
+                    <fieldset className="space-y-2">
+                        <legend className="text-sm font-semibold">
+                            比較科目
+                        </legend>
+                        <div className="flex flex-wrap gap-2">
+                            {metrics.map(({ index, label }) => (
+                                <FilterOption
+                                    key={index}
+                                    checked={selected.includes(index)}
+                                    onChange={(value) =>
+                                        setSelected(
+                                            toggleOption(
+                                                selected,
+                                                index,
+                                                value,
+                                            ),
+                                        )
+                                    }
+                                >
+                                    {label}
+                                </FilterOption>
+                            ))}
+                        </div>
+                    </fieldset>
+                    <fieldset
+                        className="flex flex-wrap gap-2"
+                        aria-label="箱型圖分組"
                     >
-                        合併所選班級
-                    </Button>
-                    <Button
-                        variant={split ? "default" : "outline"}
-                        className="min-h-11"
-                        aria-pressed={split}
-                        onClick={() => setSplit(true)}
-                    >
-                        按班級拆開
-                    </Button>
-                </fieldset>
+                        <Button
+                            variant={!split ? "default" : "outline"}
+                            className="min-h-11"
+                            aria-pressed={!split}
+                            onClick={() => setSplit(false)}
+                        >
+                            合併所選班級
+                        </Button>
+                        <Button
+                            variant={split ? "default" : "outline"}
+                            className="min-h-11"
+                            aria-pressed={split}
+                            onClick={() => setSplit(true)}
+                        >
+                            按班級拆開
+                        </Button>
+                    </fieldset>
+                </div>
                 {!rows.length || !chosen.length ? (
                     <p
                         className="rounded-lg border border-dashed p-5 text-sm text-muted-foreground"
@@ -325,17 +416,13 @@ export function ScoreCharts({
                                 return (
                                     <div
                                         key={index}
-                                        className="rounded-lg border bg-card p-3"
+                                        className="rounded-xl border bg-primary/5 p-3"
                                     >
                                         <dt className="text-sm font-medium">
                                             {label}平均
                                         </dt>
-                                        <dd className="mt-1 text-xl font-semibold tabular-nums">
+                                        <dd className="mt-1 text-xl font-semibold text-primary tabular-nums">
                                             {formatScore(stats.average)}
-                                        </dd>
-                                        <dd className="mt-1 text-sm text-muted-foreground">
-                                            有分 {stats.valid} · 缺分{" "}
-                                            {stats.missing}
                                         </dd>
                                     </div>
                                 );
