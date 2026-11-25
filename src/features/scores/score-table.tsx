@@ -17,6 +17,7 @@ import { subjects, total } from "#/shared/score-subjects";
 
 import type { ScoreEntry } from "./api";
 import { FilterOption } from "./filters";
+import { ScorePagination } from "./score-pagination";
 import { formatScore, rankScores, scoreOf } from "./view-model";
 
 type TableRow = ScoreEntry & { gradeRank?: number; classRank?: number };
@@ -79,6 +80,7 @@ export function ScoreTable({
         getPaginationRowModel: getPaginationRowModel(),
     });
     const { pageIndex, pageSize } = table.getState().pagination;
+    const pageCount = table.getPageCount();
     return (
         <section className="space-y-4">
             <fieldset className="space-y-2">
@@ -110,6 +112,12 @@ export function ScoreTable({
                     onChange={(event) => setSearch(event.target.value)}
                 />
             </div>
+            <ScorePagination
+                label="成績表上方分頁"
+                pageIndex={pageIndex}
+                pageCount={pageCount}
+                onPageChange={table.setPageIndex}
+            />
             <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
                 <table className="w-full whitespace-nowrap text-sm">
                     <caption className="sr-only">學生成績明細</caption>
@@ -207,37 +215,17 @@ export function ScoreTable({
                     </tbody>
                 </table>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
-                <p aria-live="polite">
-                    {search.trim()
-                        ? `找到 ${data.length} 人／目前範圍共 ${rows.length} 人`
-                        : `共 ${data.length} 人`}
-                </p>
-                {table.getPageCount() > 1 && (
-                    <div className="flex items-center gap-2">
-                        <Button
-                            variant="outline"
-                            className="min-h-11"
-                            onClick={() => table.previousPage()}
-                            disabled={!table.getCanPreviousPage()}
-                        >
-                            上一頁
-                        </Button>
-                        <span>
-                            {table.getState().pagination.pageIndex + 1} /{" "}
-                            {table.getPageCount()}
-                        </span>
-                        <Button
-                            variant="outline"
-                            className="min-h-11"
-                            onClick={() => table.nextPage()}
-                            disabled={!table.getCanNextPage()}
-                        >
-                            下一頁
-                        </Button>
-                    </div>
-                )}
-            </div>
+            <p aria-live="polite" className="text-sm text-muted-foreground">
+                {search.trim()
+                    ? `找到 ${data.length} 人／目前範圍共 ${rows.length} 人`
+                    : `共 ${data.length} 人`}
+            </p>
+            <ScorePagination
+                label="成績表下方分頁"
+                pageIndex={pageIndex}
+                pageCount={pageCount}
+                onPageChange={table.setPageIndex}
+            />
         </section>
     );
 }
