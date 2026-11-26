@@ -3,6 +3,7 @@ import type { InferResponseType } from "hono/client";
 
 import { apiClient } from "#/lib/api-client";
 import { toApiError } from "#/lib/api-error";
+import type { ScoreSubject } from "#/shared/score-subjects";
 
 export const reportsKey = ["reports"] as const;
 const reports = apiClient.reports;
@@ -41,7 +42,9 @@ export function reportQuery(id: number | undefined) {
     });
 }
 
-export async function previewReport(json: { title: string; csv: string }) {
+type ReportCsv = { csv: string; subjects: ScoreSubject[] };
+
+export async function previewReport(json: ReportCsv & { title: string }) {
     const response = await reports.preview.$post({ json });
     if (!response.ok) throw await toApiError(response);
     return (await response.json()).data;
@@ -49,7 +52,7 @@ export async function previewReport(json: { title: string; csv: string }) {
 
 export async function previewReplacement(
     id: number,
-    json: { title?: string; csv: string },
+    json: ReportCsv & { title?: string },
 ) {
     const response = await details.preview.$post({
         param: { id: String(id) },
@@ -59,7 +62,7 @@ export async function previewReplacement(
     return (await response.json()).data;
 }
 
-export async function saveReport(json: { title: string; csv: string }) {
+export async function saveReport(json: ReportCsv & { title: string }) {
     const response = await reports.$post({ json });
     if (!response.ok) throw await toApiError(response);
     return (await response.json()).data;
@@ -67,7 +70,7 @@ export async function saveReport(json: { title: string; csv: string }) {
 
 export async function updateReport(
     id: number,
-    json: { title?: string; csv?: string },
+    json: (ReportCsv & { title?: string }) | { title: string },
 ) {
     const response = await details.$patch({ param: { id: String(id) }, json });
     if (!response.ok) throw await toApiError(response);

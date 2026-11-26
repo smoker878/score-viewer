@@ -10,6 +10,14 @@ const origin = "http://localhost:3000";
 const header = "班級,座號,姓名,國文,英文,數學,自然,社會,作文";
 const score = '201,1,"測試,學生",0,90.5,80,,60,6';
 const csv = `\uFEFF${header}\r\n${score}\r\n202,1,測試二,50,60,60,70,80,0\r\n`;
+const subjects = [
+    { label: "國文", max: 100 },
+    { label: "英文", max: 100 },
+    { label: "數學", max: 100 },
+    { label: "自然", max: 100 },
+    { label: "社會", max: 100 },
+    { label: "作文", max: 6 },
+];
 
 function get(path: string) {
     return app.request(`${origin}/api/${path}`, undefined, bindings);
@@ -50,7 +58,7 @@ async function adminCookie(username: string) {
 
 describe("Grade report CSV", () => {
     it("parses BOM, CRLF and quoted fields, preserving the difference between 0 and missing", () => {
-        const rows = parseScores(csv);
+        const rows = parseScores(csv, subjects);
         expect(rows[0]).toEqual({
             classroom: "201",
             seat: 1,
@@ -60,12 +68,12 @@ describe("Grade report CSV", () => {
     });
     it("rejects invalid ranges, malformed quoting and duplicate seats with a row and field", () => {
         expect(() =>
-            parseScores(`${header}\n201,1,測試,101,90,80,70,60,6`),
+            parseScores(`${header}\n201,1,測試,101,90,80,70,60,6`, subjects),
         ).toThrow("第 2 列，國文");
-        expect(() => parseScores(`${header}\n${score}\n${score}`)).toThrow(
-            "第 3 列，班級／座號",
-        );
-        expect(() => parseScores(`${header}\n201,1,"無結尾`)).toThrow(
+        expect(() =>
+            parseScores(`${header}\n${score}\n${score}`, subjects),
+        ).toThrow("第 3 列，班級／座號");
+        expect(() => parseScores(`${header}\n201,1,"無結尾`, subjects)).toThrow(
             "第 2 列：引號未關閉",
         );
     });
@@ -73,7 +81,7 @@ describe("Grade report CSV", () => {
 
 describe("Grade report API", () => {
     it("allows guest reads but requires admin for preview and writes", async () => {
-        const input = { title: "學期/測試/二年級", csv };
+        const input = { title: "學期/測試/二年級", csv, subjects };
         expect((await get("reports")).status).toBe(200);
         expect((await post("reports", input)).status).toBe(401);
         expect((await post("reports/preview", input)).status).toBe(401);
@@ -99,7 +107,7 @@ describe("Grade report API", () => {
 
     it("previews without writing, rejects invalid input atomically and enforces unique full titles", async () => {
         const cookie = await adminCookie("uploader");
-        const input = { title: " 學期 / 第一次 / 二年級 ", csv };
+        const input = { title: " 學期 / 第一次 / 二年級 ", csv, subjects };
         const preview = await post("reports/preview", input, cookie);
         expect(await preview.json()).toMatchObject({
             data: {
@@ -116,6 +124,7 @@ describe("Grade report API", () => {
                     {
                         title: input.title,
                         csv: `${csv}201,3,錯誤,101,90,80,70,60,6`,
+                        subjects,
                     },
                     cookie,
                 )
@@ -139,6 +148,7 @@ describe("Grade report API", () => {
         const report = await get(`reports/${id}`);
         expect(report.headers.get("Cache-Control")).toBe("no-store");
         const { data } = await report.json();
+        expect(data.subjects).toEqual(subjects);
         expect(data.rows).toHaveLength(2);
         expect(data.rows[0].scores).toEqual([0, 90.5, 80, null, 60, 6]);
         expect((await get("reports/1234")).status).toBe(404);
@@ -146,7 +156,7 @@ describe("Grade report API", () => {
 
     it("renames, previews and replaces a report without changing its ID, then deletes only that report", async () => {
         const cookie = await adminCookie("manager");
-        const original = { title: "管理/初版", csv };
+        const original = { title: "管理/初版", csv, subjects };
         const created = await post("reports", original, cookie);
         expect(created.status).toBe(201);
         const {
@@ -156,7 +166,7 @@ describe("Grade report API", () => {
         const before = (await (await get(path)).json()).data;
         const other = await post(
             "reports",
-            { title: "管理/保留", csv },
+            { title: "管理/保留", csv, subjects },
             cookie,
         );
         expect(other.status).toBe(201);
@@ -176,18 +186,43 @@ describe("Grade report API", () => {
         const invalid = await write(
             "PATCH",
             path,
-            { title: "管理/錯誤", csv: "invalid" },
+            { title: "管理/錯誤", csv: "invalid", subjects },
             cookie,
         );
         expect(invalid.status).toBe(400);
         expect(await invalid.json()).toMatchObject({
             error: { code: "INVALID_CSV" },
         });
-        const replacement = `${header}\n201,1,虛構學生,15,90.5,80,,60,6`;
+        const replacement = {
+            csv: '資訊,姓名,班級,座號,"設計,實作"\n15.25,虛構學生,201,1,',
+            subjects: [
+                { label: "資訊", max: 20.5 },
+                { label: "設計,實作", max: 6 },
+            ],
+        };
+        const wrongOrder = await post(
+            `${path}/preview`,
+            { ...replacement, subjects: [...replacement.subjects].reverse() },
+            cookie,
+        );
+        expect(wrongOrder.status).toBe(400);
+        const lowerMax = await write(
+            "PATCH",
+            path,
+            {
+                ...replacement,
+                subjects: [{ label: "資訊", max: 15 }, replacement.subjects[1]],
+            },
+            cookie,
+        );
+        expect(lowerMax.status).toBe(400);
+        expect(
+            (await write("PATCH", path, { title, subjects }, cookie)).status,
+        ).toBe(400);
         const duplicate = await write(
             "PATCH",
             path,
-            { title: kept.title, csv: replacement },
+            { title: kept.title, ...replacement },
             cookie,
         );
         expect(duplicate.status).toBe(409);
@@ -198,17 +233,13 @@ describe("Grade report API", () => {
             (
                 await post(
                     `${path}/preview`,
-                    { title: kept.title, csv: replacement },
+                    { title: kept.title, ...replacement },
                     cookie,
                 )
             ).status,
         ).toBe(409);
 
-        const preview = await post(
-            `${path}/preview`,
-            { csv: replacement },
-            cookie,
-        );
+        const preview = await post(`${path}/preview`, replacement, cookie);
         expect(preview.status).toBe(200);
         expect(await preview.json()).toMatchObject({
             data: { title, students: 1, classrooms: 1, missing: 1 },
@@ -223,7 +254,7 @@ describe("Grade report API", () => {
             const failed = await write(
                 "PATCH",
                 path,
-                { title: "管理/不應儲存", csv: replacement },
+                { title: "管理/不應儲存", ...replacement },
                 cookie,
             );
             expect(failed.status).toBe(500);
@@ -237,18 +268,14 @@ describe("Grade report API", () => {
         expect(
             (await write("PATCH", path, { title: latestTitle }, cookie)).status,
         ).toBe(200);
-        const updated = await write(
-            "PATCH",
-            path,
-            { csv: replacement },
-            cookie,
-        );
+        const updated = await write("PATCH", path, replacement, cookie);
         expect(updated.status).toBe(200);
         const { data: after } = await (await get(path)).json();
         expect(after).toMatchObject({
             id,
             title: latestTitle,
-            rows: [{ name: "虛構學生", scores: [15, 90.5, 80, null, 60, 6] }],
+            subjects: replacement.subjects,
+            rows: [{ name: "虛構學生", scores: [15.25, null] }],
         });
         expect(after.rows).toHaveLength(1);
 
@@ -285,7 +312,7 @@ describe("Grade report API", () => {
             404,
         );
         expect(
-            (await post(`${path}/preview`, { title, csv: replacement }, cookie))
+            (await post(`${path}/preview`, { title, ...replacement }, cookie))
                 .status,
         ).toBe(404);
     });

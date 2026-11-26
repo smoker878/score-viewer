@@ -5,11 +5,12 @@ import { renderDocumentWithLayout } from "@formepdf/core";
 import { createElement } from "react";
 import { expect, it } from "vitest";
 
+import { scoreMetrics } from "#/shared/score-subjects";
+
 import { buildPdfBoxPlot, plotLabelWidth } from "./report-box-plot";
 import { buildPdfReport } from "./report-data";
 import { ReportDocument } from "./report-document";
 import type { PdfRequest } from "./report-options";
-import { pdfMetrics } from "./report-options";
 
 const rows = [
     { id: 1, classroom: "10", seat: 1, name: "合成甲", scores: [80] },
@@ -19,6 +20,14 @@ const rows = [
 const request: PdfRequest = {
     title: "合成測試成績單",
     rows,
+    subjects: [
+        { label: "國文", max: 100 },
+        { label: "英文", max: 100 },
+        { label: "數學", max: 100 },
+        { label: "自然", max: 100 },
+        { label: "社會", max: 100 },
+        { label: "作文", max: 6 },
+    ],
     scope: { kind: "grade" },
     metricIndexes: [0, -1],
     ranks: ["gradeRank", "classRank"],
@@ -152,6 +161,34 @@ const boldFontUrl = fileURLToPath(
     new URL("../NotoSansTC-Bold.ttf", import.meta.url),
 );
 
+it("paginates custom subjects without dropping chart rows or table columns", async () => {
+    const subjects = Array.from({ length: 12 }, (_, i) => ({
+        label: `實作科目${i + 1}`,
+        max: 25,
+    }));
+    const report = buildPdfReport({
+        ...request,
+        subjects,
+        metricIndexes: scoreMetrics(subjects).map(({ index }) => index),
+        rows: [{ ...rows[0], scores: subjects.map(() => 20) }],
+    });
+    expect(report.boxes.at(-1)).toMatchObject({ label: "總成績", max: 300 });
+    const { layout } = await renderDocumentWithLayout(
+        createElement(ReportDocument, { report, fontUrl, boldFontUrl }),
+    );
+    const nodes = layout.pages.flatMap(({ elements }) => descendants(elements));
+    expect(nodes.filter(({ nodeType }) => nodeType === "Svg")).toHaveLength(3);
+    const tables = nodes.filter(({ nodeType }) => nodeType === "Table");
+    expect(tables).toHaveLength(2);
+    expect(
+        tables.flatMap(({ children }) => children[0].children.map(textOf)),
+    ).toEqual([
+        ...report.columns.slice(0, 12).map(({ label }) => label),
+        ...report.columns.slice(0, 3).map(({ label }) => label),
+        ...report.columns.slice(12).map(({ label }) => label),
+    ]);
+});
+
 it("only renders selected chart groups and keeps inline labels and ticks inside the chart frame", async () => {
     const report = buildPdfReport({ ...request, metricIndexes: [0] });
     report.boxes[0] = {
@@ -191,7 +228,7 @@ it("only renders selected chart groups and keeps inline labels and ticks inside 
 it("renders A4 with a chart on page one and intact rows under a repeated table header", async () => {
     const report = buildPdfReport({
         ...request,
-        metricIndexes: pdfMetrics.map(({ index }) => index),
+        metricIndexes: scoreMetrics(request.subjects).map(({ index }) => index),
         rows: Array.from({ length: 100 }, (_, i) => ({
             id: i + 1,
             classroom: "測試班",

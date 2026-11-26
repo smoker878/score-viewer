@@ -16,14 +16,14 @@ export function FilterOption({
     return (
         <Label
             htmlFor={id}
-            className="min-h-11 cursor-pointer gap-2 rounded-md border bg-background px-3 py-2 has-data-[state=checked]:border-primary/50 has-data-[state=checked]:bg-primary/5"
+            className="min-h-11 max-w-full cursor-pointer gap-2 rounded-md border bg-background px-3 py-2 has-data-[state=checked]:border-primary/50 has-data-[state=checked]:bg-primary/5"
         >
             <Checkbox
                 id={id}
                 checked={checked}
                 onCheckedChange={(value) => onChange(value === true)}
             />
-            {children}
+            <span className="min-w-0 break-all">{children}</span>
         </Label>
     );
 }

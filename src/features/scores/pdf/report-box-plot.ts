@@ -22,7 +22,7 @@ const rightMargin = 24;
 const ink = "#000000";
 const axis = { stroke: ink, strokeOpacity: 1, strokeWidth: 0.6 };
 
-type Box = PdfReport["boxes"][number];
+type Box = Omit<PdfReport["boxes"][number], "isTotal">;
 
 export function buildPdfBoxPlot(max: Box["max"], boxes: Box[]) {
     const height = boxes.length * rowHeight + axisHeight;

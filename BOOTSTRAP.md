@@ -30,4 +30,5 @@ Docker 指令加在 `docker compose exec app` 後。寫入前會要求確認 SQL
 - Node.js 直接運行由 `DB_PATH` 選 SQLite；Docker 使用 `/app/data/app.sqlite`，由 `app-data` volume 持久保存。
 - 更新前備份 SQLite，限制備份讀取權限。不要使用 `docker compose down -v` 清空成績。
 - 核對 migration 與資料庫目標後才啟動新版本；不要改寫已套用的 migration。舊模板的 `note` 資料表仍保留，網站不再提供 `notes` 功能。
+- 導入每份成績單的科目滿分設定後，若舊 DB 已有成績單，請備份後改用新的 DB，再建立管理員並重新匯入。此版本不回填舊成績單。
 - 不提交、外傳或公開具名 CSV、SQLite 和備份。上傳測試使用虛構資料。

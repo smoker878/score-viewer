@@ -8,9 +8,11 @@ const graphemes = new Intl.Segmenter("zh-TW");
 
 export const tableHeaderFontFamily = "Noto Sans TC Table Header";
 
-function cellLines(value: string, widthPt: number | undefined) {
-    if (!widthPt || /^\d+$/u.test(value)) return [{ offset: 0, text: value }];
-    const limit = Math.floor((widthPt - 2 * paddingHorizontal) / fontSize);
+function cellLines(value: string, widthPt: number) {
+    const limit = Math.max(
+        1,
+        Math.floor((widthPt - 2 * paddingHorizontal) / fontSize),
+    );
     // Forme uses unbroken cell text when calculating minimum column widths.
     // Break long identifiers before layout so they cannot widen the column.
     const lines: { offset: number; text: string }[] = [];
@@ -50,17 +52,22 @@ export function PdfcnDataTable({
             style={{ width: tableWidth }}
         >
             <Row header>
-                {columns.map(({ label }) => (
-                    <Cell key={label} style={{ ...cell, borderBottomWidth: 1 }}>
-                        <Text
-                            style={{
-                                ...text,
-                                fontFamily: tableHeaderFontFamily,
-                                fontWeight: 700,
-                            }}
-                        >
-                            {label}
-                        </Text>
+                {columns.map(({ id, label, widthPt }) => (
+                    <Cell key={id} style={{ ...cell, borderBottomWidth: 1 }}>
+                        {cellLines(label, widthPt ?? remaining).map(
+                            ({ offset, text: line }) => (
+                                <Text
+                                    key={offset}
+                                    style={{
+                                        ...text,
+                                        fontFamily: tableHeaderFontFamily,
+                                        fontWeight: 700,
+                                    }}
+                                >
+                                    {line}
+                                </Text>
+                            ),
+                        )}
                     </Cell>
                 ))}
             </Row>
@@ -73,15 +80,16 @@ export function PdfcnDataTable({
                             index % 2 === 1 ? "#f2f2f2" : undefined,
                     }}
                 >
-                    {columns.map(({ label, widthPt }, columnIndex) => (
-                        <Cell key={label} style={cell}>
-                            {cellLines(row.values[columnIndex], widthPt).map(
-                                ({ offset, text: line }) => (
-                                    <Text key={offset} style={text}>
-                                        {line}
-                                    </Text>
-                                ),
-                            )}
+                    {columns.map(({ id, widthPt }, columnIndex) => (
+                        <Cell key={id} style={cell}>
+                            {cellLines(
+                                row.values[columnIndex],
+                                widthPt ?? remaining,
+                            ).map(({ offset, text: line }) => (
+                                <Text key={offset} style={text}>
+                                    {line}
+                                </Text>
+                            ))}
                         </Cell>
                     ))}
                 </Row>

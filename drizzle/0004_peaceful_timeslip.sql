@@ -1,0 +1,1 @@
+ALTER TABLE `score_report` ADD `subjects` text NOT NULL;

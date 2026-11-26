@@ -139,6 +139,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
     const missing =
         report.error instanceof ApiClientError && report.error.status === 404;
     const data = missing ? undefined : report.data;
+    const reportSchemaKey = data && JSON.stringify([data.id, data.subjects]);
     const rows = data?.rows ?? [];
     const classes = [...new Set(rows.map((row) => row.classroom))].sort(
         (a, b) => a.localeCompare(b, "zh-TW", { numeric: true }),
@@ -370,8 +371,9 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                     圖表
                                 </Link>
                                 <ReportExport
-                                    key={data.id}
+                                    key={reportSchemaKey}
                                     title={data.title}
+                                    subjects={data.subjects}
                                     rows={rows}
                                     classes={classes}
                                 />
@@ -419,7 +421,8 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                             </p>
                             {view === "/" ? (
                                 <ScoreTable
-                                    key={data.id}
+                                    key={reportSchemaKey}
+                                    subjects={data.subjects}
                                     rows={filtered}
                                     allRows={rows}
                                 />
@@ -435,7 +438,8 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                     }
                                 >
                                     <Charts
-                                        key={data.id}
+                                        key={reportSchemaKey}
+                                        subjects={data.subjects}
                                         rows={filtered}
                                         allRows={rows}
                                         selectedClasses={checked}

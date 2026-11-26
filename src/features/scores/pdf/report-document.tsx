@@ -8,6 +8,7 @@ const reportFontFamily = "Noto Sans TC";
 
 const margin = 28;
 const contentWidth = 595.28 - 2 * margin;
+const graphemes = new Intl.Segmenter("zh-TW");
 
 function PlotLabel({ x, y, label }: { x: number; y: number; label: string }) {
     return (
@@ -29,9 +30,11 @@ function PlotLabel({ x, y, label }: { x: number; y: number; label: string }) {
 function BoxPlot({
     max,
     boxes,
+    isTotal,
 }: {
     max: PdfReport["boxes"][number]["max"];
     boxes: PdfReport["boxes"];
+    isTotal: boolean;
 }) {
     const { content, height, rows, ticks } = buildPdfBoxPlot(max, boxes);
     return (
@@ -43,7 +46,7 @@ function BoxPlot({
                     height: height + 12,
                 }}
             >
-                {max === 100 && (
+                {max === 100 && !isTotal && (
                     <Text
                         style={{
                             position: "absolute",
@@ -79,18 +82,26 @@ function PlotRow({
     labels,
     average,
 }: ReturnType<typeof buildPdfBoxPlot>["rows"][number]) {
+    const letters = Array.from(
+        graphemes.segment(label),
+        ({ segment }) => segment,
+    );
+    const shortLabel =
+        letters.length > 12
+            ? `${letters.slice(0, 8).join("")}…${letters.slice(-3).join("")}`
+            : label;
     return (
         <>
             <Text
                 style={{
                     position: "absolute",
                     left: 0,
-                    top: center - 7,
-                    width: 46,
+                    top: center - 16,
+                    width: 50,
                     fontWeight: 700,
                 }}
             >
-                {label}
+                {shortLabel}
             </Text>
             {labels.map(({ anchor, x, value }) => (
                 <PlotLabel key={anchor} x={x} y={center - 29} label={value} />
@@ -109,7 +120,31 @@ export function ReportDocument({
     fontUrl: string;
     boldFontUrl: string;
 }) {
-    const scales = new Set(report.boxes.map(({ max }) => max));
+    const groups = new Map<number | "total", PdfReport["boxes"]>();
+    for (const box of report.boxes) {
+        const key = box.isTotal ? "total" : box.max;
+        const group = groups.get(key) ?? [];
+        group.push(box);
+        groups.set(key, group);
+    }
+    const boxGroups = [...groups.values()].flatMap((boxes) =>
+        Array.from({ length: Math.ceil(boxes.length / 8) }, (_, i) =>
+            boxes.slice(i * 8, (i + 1) * 8),
+        ),
+    );
+    const identityColumns = 3;
+    const columnsPerTable = 9;
+    const tableGroups = Array.from(
+        {
+            length: Math.ceil(
+                (report.columns.length - identityColumns) / columnsPerTable,
+            ),
+        },
+        (_, i) => {
+            const start = identityColumns + i * columnsPerTable;
+            return { start, end: start + columnsPerTable };
+        },
+    );
     return (
         <Document
             title={`${report.title} — ${report.scope}`}
@@ -151,26 +186,44 @@ export function ReportDocument({
                         箱體兩端為 Q1／Q3，粗線為中位數，▲
                         為平均，圓點為離群值。缺分以 0 計。
                     </Text>
-                    {[...scales].map((max) => (
-                        <BoxPlot
-                            key={max}
-                            max={max}
-                            boxes={report.boxes.filter(
-                                (box) => box.max === max,
-                            )}
-                        />
-                    ))}
                 </View>
-                <Text
-                    style={{ fontSize: 13, fontWeight: 700, marginBottom: 5 }}
-                >
-                    成績表
-                </Text>
-                <PdfcnDataTable
-                    columns={report.columns}
-                    rows={report.rows}
-                    width={contentWidth}
-                />
+                {boxGroups.map((boxes) => (
+                    <BoxPlot
+                        key={JSON.stringify([boxes[0].isTotal, boxes[0].label])}
+                        max={boxes[0].max}
+                        isTotal={boxes[0].isTotal}
+                        boxes={boxes}
+                    />
+                ))}
+                {tableGroups.map(({ start, end }, index) => (
+                    <View key={start} style={{ marginBottom: 12 }}>
+                        <Text
+                            style={{
+                                fontSize: 13,
+                                fontWeight: 700,
+                                marginBottom: 5,
+                            }}
+                        >
+                            {tableGroups.length > 1
+                                ? `成績表（${index + 1}／${tableGroups.length}）`
+                                : "成績表"}
+                        </Text>
+                        <PdfcnDataTable
+                            columns={[
+                                ...report.columns.slice(0, identityColumns),
+                                ...report.columns.slice(start, end),
+                            ]}
+                            rows={report.rows.map(({ id, values }) => ({
+                                id,
+                                values: [
+                                    ...values.slice(0, identityColumns),
+                                    ...values.slice(start, end),
+                                ],
+                            }))}
+                            width={contentWidth}
+                        />
+                    </View>
+                ))}
             </Page>
         </Document>
     );

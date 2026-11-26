@@ -4,11 +4,13 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "#/components/ui/button";
 import { Label } from "#/components/ui/label";
+import type { ScoreSubject } from "#/shared/score-subjects";
+import { scoreMetrics } from "#/shared/score-subjects";
 
 import type { ScoreEntry } from "../api";
 import { FilterOption, toggleOption } from "../filters";
 import type { PdfRank, PdfRequest, PdfResult, PdfSort } from "./report-options";
-import { pdfMetrics, pdfRankColumns } from "./report-options";
+import { pdfRankColumns } from "./report-options";
 
 function showPdf(preview: Window, bytes: ArrayBuffer) {
     const url = URL.createObjectURL(
@@ -32,19 +34,23 @@ export function ReportExport({
     title,
     rows,
     classes,
+    subjects,
 }: {
     title: string;
     rows: ScoreEntry[];
     classes: string[];
+    subjects: ScoreSubject[];
 }) {
     const id = useId();
+    const metrics = scoreMetrics(subjects);
+    const rankColumns = pdfRankColumns(subjects);
     const [kind, setKind] = useState<PdfRequest["scope"]["kind"]>("grade");
     const [classroom, setClassroom] = useState("");
-    const [metricIndexes, setMetricIndexes] = useState(
-        pdfMetrics.map(({ index }) => index),
+    const [metricIndexes, setMetricIndexes] = useState(() =>
+        metrics.map(({ index }) => index),
     );
     const [ranks, setRanks] = useState<PdfRank[]>(
-        pdfRankColumns.map(({ key }) => key),
+        rankColumns.map(({ key }) => key),
     );
     const [sort, setSort] = useState<PdfSort>("seat");
     const [status, setStatus] = useState<
@@ -66,7 +72,7 @@ export function ReportExport({
             ? "請先選擇班級。"
             : !count
               ? "這個範圍沒有可匯出的成績。"
-              : !metricIndexes.length
+              : !metrics.some(({ index }) => metricIndexes.includes(index))
                 ? "請至少勾選一個科目或總成績。"
                 : undefined;
 
@@ -133,6 +139,7 @@ export function ReportExport({
             worker.postMessage({
                 title,
                 rows,
+                subjects,
                 scope,
                 metricIndexes,
                 ranks,
@@ -236,7 +243,7 @@ export function ReportExport({
                                 匯出項目
                             </legend>
                             <div className="flex flex-wrap gap-2">
-                                {pdfMetrics.map(({ index, label }) => (
+                                {metrics.map(({ index, label }) => (
                                     <FilterOption
                                         key={index}
                                         checked={metricIndexes.includes(index)}
@@ -254,7 +261,7 @@ export function ReportExport({
                                         {label}
                                     </FilterOption>
                                 ))}
-                                {pdfRankColumns.map(({ key, label }) => (
+                                {rankColumns.map(({ key, label }) => (
                                     <FilterOption
                                         key={key}
                                         checked={ranks.includes(key)}

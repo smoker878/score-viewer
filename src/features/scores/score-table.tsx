@@ -13,7 +13,8 @@ import { useMemo, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
-import { subjects, total } from "#/shared/score-subjects";
+import type { ScoreSubject } from "#/shared/score-subjects";
+import { reportColumnLabel, totalLabel } from "#/shared/score-subjects";
 
 import type { ScoreEntry } from "./api";
 import { FilterOption } from "./filters";
@@ -22,38 +23,56 @@ import { formatScore, rankScores, scoreOf } from "./view-model";
 
 type TableRow = ScoreEntry & { gradeRank?: number; classRank?: number };
 const column = createColumnHelper<TableRow>();
-const optionalFields = [
-    ...subjects.map(({ label }) => ({ id: label, label })),
-    { id: "gradeRank", label: "總排名" },
-    { id: "classRank", label: "班排" },
-];
-const columns = [
+const identityColumns = [
     column.accessor("classroom", { header: "班級" }),
     column.accessor("seat", { header: "座號" }),
     column.accessor("name", { header: "姓名" }),
-    ...subjects.map(({ label }, index) =>
-        column.accessor((row) => scoreOf(row, index), {
-            id: label,
-            header: label,
-            cell: ({ getValue }) => formatScore(getValue()),
-        }),
-    ),
-    column.accessor((row) => scoreOf(row, -1), {
-        id: "total",
-        header: total.label,
-        cell: ({ getValue }) => <strong>{formatScore(getValue())}</strong>,
-    }),
-    column.accessor("gradeRank", { header: "總排名", sortDescFirst: false }),
-    column.accessor("classRank", { header: "班排", sortDescFirst: false }),
 ];
+const rankFields = [
+    { id: "gradeRank", label: "總排名" },
+    { id: "classRank", label: "班排" },
+] as const;
 
 export function ScoreTable({
     rows,
     allRows,
+    subjects,
 }: {
     rows: ScoreEntry[];
     allRows: ScoreEntry[];
+    subjects: ScoreSubject[];
 }) {
+    const { columns, optionalFields } = useMemo(() => {
+        const subjectFields = subjects.map(({ label }, index) => ({
+            id: `subject-${index}`,
+            label,
+        }));
+        const ranks = rankFields.map(({ id, label }) => ({
+            id,
+            label: reportColumnLabel(subjects, label),
+        }));
+        const columns = [
+            ...identityColumns,
+            ...subjectFields.map(({ id, label }, index) =>
+                column.accessor((row) => scoreOf(row, index), {
+                    id,
+                    header: label,
+                    cell: ({ getValue }) => formatScore(getValue()),
+                }),
+            ),
+            column.accessor((row) => scoreOf(row, -1), {
+                id: "total",
+                header: reportColumnLabel(subjects, totalLabel),
+                cell: ({ getValue }) => (
+                    <strong>{formatScore(getValue())}</strong>
+                ),
+            }),
+            ...ranks.map(({ id, label }) =>
+                column.accessor(id, { header: label, sortDescFirst: false }),
+            ),
+        ];
+        return { columns, optionalFields: [...subjectFields, ...ranks] };
+    }, [subjects]);
     const [columnVisibility, setColumnVisibility] = useState<
         Record<string, boolean>
     >({});

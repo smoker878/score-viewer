@@ -131,7 +131,11 @@ try {
     assert.equal((await me.json()).data.username, account.username);
     const sample = {
         title: "115年上學期/測試/二年級",
-        csv: "班級,座號,姓名,國文,英文,數學,自然,社會,作文\n201,1,虛構學生,80,90,0,,60,6\n",
+        csv: "班級,座號,姓名,資訊,實作\n201,1,虛構學生,80,90\n",
+        subjects: [
+            { label: "資訊", max: 100 },
+            { label: "實作", max: 150 },
+        ],
     };
     const save = await post("/api/reports", sample, cookie);
     assert.equal(save.status, 201);
@@ -150,18 +154,14 @@ try {
     const view = await request(`/api/reports/${id}`);
     assert.equal(view.status, 200);
     assert.equal(view.headers.get("Cache-Control"), "no-store");
-    assert.deepEqual((await view.json()).data.rows[0].scores, [
-        80,
-        90,
-        0,
-        null,
-        60,
-        6,
-    ]);
+    const { data } = await view.json();
+    assert.deepEqual(data.subjects, sample.subjects);
+    assert.deepEqual(data.rows[0].scores, [80, 90]);
     const reportPath = `/api/reports/${id}`;
     const replacement = {
         title: `${sample.title}（修正）`,
-        csv: sample.csv.replace(",80,90,", ",85,90,"),
+        csv: sample.csv.replace(",80,90", ",85,90"),
+        subjects: sample.subjects,
     };
     const preview = await post(`${reportPath}/preview`, replacement, cookie);
     assert.equal(preview.status, 200);

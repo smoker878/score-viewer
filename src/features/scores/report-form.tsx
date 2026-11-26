@@ -1,4 +1,4 @@
-import { useForm } from "@tanstack/react-form";
+import { useForm, useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState } from "react";
@@ -10,6 +10,9 @@ import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 import { useAuth } from "#/features/auth";
 import { ApiClientError } from "#/lib/api-error";
+import { readScoreCsv } from "#/shared/score-csv";
+import type { ScoreSubject } from "#/shared/score-subjects";
+import { decimalScorePattern, isSubjectMax } from "#/shared/score-subjects";
 
 import type { ReportItem } from "./api";
 import {
@@ -38,12 +41,19 @@ type EditOptions = {
 export function ReportForm({ edit }: { edit?: EditOptions }) {
     const id = useId();
     const titleInput = useRef<HTMLInputElement>(null);
+    const maxToFocus = useRef<number | null>(null);
     const client = useQueryClient();
     const auth = useAuth();
     const [error, setError] = useState<Error | null>(null);
     const [file, setFile] = useState<File | null>(null);
+    const [draft, setDraft] = useState<{
+        csv: string;
+        fields: { label: string; max: string }[];
+    } | null>(null);
+    const [invalidMax, setInvalidMax] = useState<number | null>(null);
     const [preview, setPreview] = useState<{
         csv: string;
+        subjects: ScoreSubject[];
         data: Preview;
     } | null>(null);
     const [saved, setSaved] = useState<ReportItem | null>(null);
@@ -66,14 +76,20 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                 title === edit?.report.title ? undefined : title;
             try {
                 if (edit && (!file || preview)) {
-                    if (!changedTitle && !preview) {
+                    if (!preview && changedTitle === undefined) {
                         edit.onCancel();
                         return;
                     }
-                    const report = await updateReport(edit.report.id, {
-                        title: changedTitle,
-                        csv: preview?.csv,
-                    });
+                    const report = await updateReport(
+                        edit.report.id,
+                        preview
+                            ? {
+                                  title: changedTitle,
+                                  csv: preview.csv,
+                                  subjects: preview.subjects,
+                              }
+                            : { title },
+                    );
                     await edit.onSaved(report);
                     return;
                 }
@@ -85,34 +101,64 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                     const report = await saveReport({
                         title: preview.data.title,
                         csv: preview.csv,
+                        subjects: preview.subjects,
                     });
                     setSaved(report);
                     setFile(null);
+                    setDraft(null);
                     setPreview(null);
                     setFileKey((key) => key + 1);
                     form.reset();
                     void client.invalidateQueries({ queryKey: reportsKey });
                     return;
                 }
-                if (file.size > 1024 * 1024)
-                    throw new Error("單次請求上限是 1 MB，請選擇較小的 CSV");
-                let csv: string;
-                try {
-                    csv = new TextDecoder("utf-8", { fatal: true }).decode(
-                        await file.arrayBuffer(),
-                    );
-                } catch {
-                    throw new Error(
-                        "無法讀取 CSV。請將檔案另存為 UTF-8 CSV 再試一次。",
-                    );
+                if (!draft) {
+                    if (file.size > 1024 * 1024)
+                        throw new Error(
+                            "單次請求上限是 1 MB，請選擇較小的 CSV",
+                        );
+                    let csv: string;
+                    try {
+                        csv = new TextDecoder("utf-8", { fatal: true }).decode(
+                            await file.arrayBuffer(),
+                        );
+                    } catch {
+                        throw new Error(
+                            "無法讀取 CSV。請將檔案另存為 UTF-8 CSV 再試一次。",
+                        );
+                    }
+                    const { labels } = readScoreCsv(csv);
+                    maxToFocus.current = 0;
+                    setDraft({
+                        csv,
+                        fields: labels.map((label) => ({ label, max: "" })),
+                    });
+                    return;
                 }
+                const { csv, fields } = draft;
+                const invalid = fields.findIndex(
+                    ({ max }) =>
+                        !decimalScorePattern.test(max.trim()) ||
+                        !isSubjectMax(Number(max)),
+                );
+                if (invalid !== -1) {
+                    maxToFocus.current = invalid;
+                    setInvalidMax(invalid);
+                    return;
+                }
+                setInvalidMax(null);
+                const subjects = fields.map(({ label, max }) => ({
+                    label,
+                    max: Number(max),
+                }));
                 const data = edit
                     ? await previewReplacement(edit.report.id, {
                           title: changedTitle,
                           csv,
+                          subjects,
                       })
-                    : await previewReport({ title, csv });
-                setPreview({ data, csv });
+                    : await previewReport({ title, csv, subjects });
+                setPreview({ data, csv, subjects });
             } catch (failure) {
                 if (
                     failure instanceof ApiClientError &&
@@ -128,6 +174,12 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
             }
         },
     });
+    const submitting = useStore(form.store, (state) => state.isSubmitting);
+    useEffect(() => {
+        if (submitting || maxToFocus.current === null) return;
+        document.getElementById(`${id}-max-${maxToFocus.current}`)?.focus();
+        maxToFocus.current = null;
+    }, [id, submitting]);
     return (
         <section className="space-y-5">
             <div className="space-y-1">
@@ -243,6 +295,8 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                                         setFile(
                                             event.target.files?.[0] ?? null,
                                         );
+                                        setDraft(null);
+                                        setInvalidMax(null);
                                         setPreview(null);
                                         setError(null);
                                         setSaved(null);
@@ -252,8 +306,8 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                                     id={`${id}-format`}
                                     className="text-sm text-muted-foreground"
                                 >
-                                    欄位：班級、座號、姓名、國文、英文、數學、自然、社會、作文。缺分按
-                                    0 計。
+                                    必須包含班級、座號、姓名。其餘欄位為科目，名稱最多
+                                    60 字，不可空白或重複。缺分按 0 計。
                                 </p>
                                 {edit && file && (
                                     <Button
@@ -262,6 +316,8 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                                         className="min-h-11"
                                         onClick={() => {
                                             setFile(null);
+                                            setDraft(null);
+                                            setInvalidMax(null);
                                             setFileKey((key) => key + 1);
                                             setPreview(null);
                                             setError(null);
@@ -272,6 +328,97 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                                     </Button>
                                 )}
                             </div>
+                            {draft && (
+                                <fieldset className="min-w-0 space-y-3 rounded-lg border p-4">
+                                    <legend className="px-1 text-sm font-semibold">
+                                        科目滿分（{draft.fields.length} 科）
+                                    </legend>
+                                    <p
+                                        id={`${id}-max-help`}
+                                        className="text-sm text-muted-foreground"
+                                    >
+                                        請填寫每一科的滿分。滿分須大於
+                                        0，最多兩位小數。
+                                    </p>
+                                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                                        {draft.fields.map(
+                                            ({ label, max }, index) => {
+                                                const fieldId = `${id}-max-${index}`;
+                                                return (
+                                                    <div
+                                                        key={label}
+                                                        className="min-w-0 space-y-2"
+                                                    >
+                                                        <Label
+                                                            htmlFor={fieldId}
+                                                            className="break-all"
+                                                        >
+                                                            {label}
+                                                        </Label>
+                                                        <Input
+                                                            id={fieldId}
+                                                            inputMode="decimal"
+                                                            className="min-h-11"
+                                                            value={max}
+                                                            aria-invalid={
+                                                                invalidMax ===
+                                                                index
+                                                            }
+                                                            aria-describedby={
+                                                                invalidMax ===
+                                                                index
+                                                                    ? `${fieldId}-error`
+                                                                    : `${id}-max-help`
+                                                            }
+                                                            onChange={(
+                                                                event,
+                                                            ) => {
+                                                                const value =
+                                                                    event.target
+                                                                        .value;
+                                                                setDraft({
+                                                                    ...draft,
+                                                                    fields: draft.fields.map(
+                                                                        (
+                                                                            field,
+                                                                            position,
+                                                                        ) =>
+                                                                            position ===
+                                                                            index
+                                                                                ? {
+                                                                                      ...field,
+                                                                                      max: value,
+                                                                                  }
+                                                                                : field,
+                                                                    ),
+                                                                });
+                                                                setInvalidMax(
+                                                                    null,
+                                                                );
+                                                                setPreview(
+                                                                    null,
+                                                                );
+                                                                setError(null);
+                                                            }}
+                                                        />
+                                                        {invalidMax ===
+                                                            index && (
+                                                            <p
+                                                                id={`${fieldId}-error`}
+                                                                role="alert"
+                                                                className="text-sm text-destructive"
+                                                            >
+                                                                請輸入大於 0
+                                                                的滿分，最多兩位小數。
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                );
+                                            },
+                                        )}
+                                    </div>
+                                </fieldset>
+                            )}
                             {preview && (
                                 <div
                                     className="space-y-1 rounded-lg border bg-muted/50 p-4 text-sm"
@@ -317,7 +464,9 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                                                 : "確認儲存成績單"
                                             : edit && !file
                                               ? "儲存標題"
-                                              : "檢查 CSV"}
+                                              : draft
+                                                ? "檢查成績並預覽"
+                                                : "讀取 CSV 科目"}
                                 </Button>
                                 {edit && (
                                     <Button

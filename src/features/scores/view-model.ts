@@ -55,14 +55,27 @@ export function summarize(rows: readonly ScoreEntry[], index: number) {
 }
 
 export function scoreBuckets(values: number[], max: number, step: number) {
-    const buckets = Array.from({ length: Math.ceil(max / step) }, (_, i) => {
-        const start = i * step;
-        const end = Math.min(start + step, max);
-        return { label: `${start}–${end}${end < max ? "未滿" : ""}`, value: 0 };
-    });
+    const maxCents = Math.round(max * 100);
+    const stepCents = Math.round(step * 100);
+    const buckets = Array.from(
+        { length: Math.ceil(maxCents / stepCents) },
+        (_, i) => {
+            const start = i * stepCents;
+            const end = Math.min(start + stepCents, maxCents);
+            return {
+                label: `${start / 100}–${end / 100}${end < maxCents ? "未滿" : ""}`,
+                value: 0,
+            };
+        },
+    );
     for (const value of values) {
         const bucket =
-            buckets[Math.min(buckets.length - 1, Math.floor(value / step))];
+            buckets[
+                Math.min(
+                    buckets.length - 1,
+                    Math.floor(Math.round(value * 100) / stepCents),
+                )
+            ];
         if (bucket) bucket.value++;
     }
     return buckets;

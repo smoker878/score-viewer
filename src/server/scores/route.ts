@@ -4,12 +4,16 @@ import type { Context, MiddlewareHandler } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { CsvError } from "#/shared/score-csv";
+import type { ScoreSubject } from "#/shared/score-subjects";
+import { isSubjectMax, subjectLabelLimit } from "#/shared/score-subjects";
+
 import { createAuthMiddleware } from "../auth/middleware";
 import type { AppEnv, Auth } from "../auth/types";
 import type { AppDB } from "../lib/db";
 import { fail, ok } from "../lib/response";
 import { zodValidationHook } from "../lib/validation";
-import { CsvError, parseScores } from "./csv";
+import { parseScores } from "./csv";
 import { scoreReport, scoreRow } from "./model";
 
 const reportParamSchema = z.object({ id: z.coerce.number().int().positive() });
@@ -29,14 +33,32 @@ const titleSchema = z
 const uploadSchema = z.object({
     title: titleSchema,
     csv: z.string().min(1),
+    subjects: z
+        .array(
+            z.object({
+                label: z.string().min(1).max(subjectLabelLimit),
+                max: z
+                    .number()
+                    .refine(isSubjectMax, "滿分須為正數，最多兩位小數"),
+            }),
+        )
+        .min(1, "至少需要一個科目")
+        .refine(
+            (subjects) =>
+                Number.isSafeInteger(
+                    subjects.reduce(
+                        (sum, { max }) => sum + Math.round(max * 100),
+                        0,
+                    ),
+                ),
+            "科目滿分加總超出可支援範圍",
+        ),
 });
 const replacementSchema = uploadSchema.partial({ title: true });
-const updateSchema = uploadSchema
-    .partial()
-    .refine(
-        ({ title, csv }) => title !== undefined || csv !== undefined,
-        "請提供標題或新版 CSV",
-    );
+const updateSchema = z.union([
+    replacementSchema,
+    z.strictObject({ title: titleSchema }),
+]);
 const reportFields = { id: scoreReport.id, title: scoreReport.title };
 
 function reportNotFound(c: Context<AppEnv>) {
@@ -49,9 +71,14 @@ function duplicateTitle(c: Context<AppEnv>) {
     });
 }
 
-function previewCsv(c: Context<AppEnv>, title: string, csv: string) {
+function previewCsv(
+    c: Context<AppEnv>,
+    title: string,
+    csv: string,
+    subjects: ScoreSubject[],
+) {
     try {
-        const rows = parseScores(csv);
+        const rows = parseScores(csv, subjects);
         return ok(c, {
             title,
             classrooms: new Set(rows.map((row) => row.classroom)).size,
@@ -115,7 +142,7 @@ export function createScoreRoutes(db: AppDB, auth: Auth) {
         .get("/reports/:id", validateReportId, (c) => {
             const { id } = c.req.valid("param");
             const report = db
-                .select(reportFields)
+                .select({ ...reportFields, subjects: scoreReport.subjects })
                 .from(scoreReport)
                 .where(eq(scoreReport.id, id))
                 .get();
@@ -140,9 +167,9 @@ export function createScoreRoutes(db: AppDB, auth: Auth) {
             requireAdmin,
             zValidator("json", uploadSchema, zodValidationHook),
             (c) => {
-                const { csv, title } = c.req.valid("json");
+                const { csv, subjects, title } = c.req.valid("json");
                 if (reportByTitle(title)) return duplicateTitle(c);
-                return previewCsv(c, title, csv);
+                return previewCsv(c, title, csv, subjects);
             },
         )
         .post(
@@ -152,13 +179,18 @@ export function createScoreRoutes(db: AppDB, auth: Auth) {
             zValidator("json", uploadSchema, zodValidationHook),
             (c) => {
                 const { id: createdBy } = c.get("user");
-                const { title, csv } = c.req.valid("json");
+                const { title, csv, subjects } = c.req.valid("json");
                 try {
-                    const rows = parseScores(csv);
+                    const rows = parseScores(csv, subjects);
                     const report = db.transaction((tx) => {
                         const saved = tx
                             .insert(scoreReport)
-                            .values({ title, createdBy, createdAt: new Date() })
+                            .values({
+                                title,
+                                subjects,
+                                createdBy,
+                                createdAt: new Date(),
+                            })
                             .onConflictDoNothing({ target: scoreReport.title })
                             .returning(reportFields)
                             .get();
@@ -185,7 +217,7 @@ export function createScoreRoutes(db: AppDB, auth: Auth) {
             zValidator("json", replacementSchema, zodValidationHook),
             (c) => {
                 const { id } = c.req.valid("param");
-                const { title, csv } = c.req.valid("json");
+                const { title, csv, subjects } = c.req.valid("json");
                 const current = db
                     .select(reportFields)
                     .from(scoreReport)
@@ -198,7 +230,7 @@ export function createScoreRoutes(db: AppDB, auth: Auth) {
                     reportByTitle(title)
                 )
                     return duplicateTitle(c);
-                return previewCsv(c, title ?? current.title, csv);
+                return previewCsv(c, title ?? current.title, csv, subjects);
             },
         )
         .patch(
@@ -209,10 +241,16 @@ export function createScoreRoutes(db: AppDB, auth: Auth) {
             zValidator("json", updateSchema, zodValidationHook),
             (c) => {
                 const { id } = c.req.valid("param");
-                const { title, csv } = c.req.valid("json");
+                const input = c.req.valid("json");
+                const { title } = input;
                 try {
-                    const rows =
-                        csv === undefined ? undefined : parseScores(csv);
+                    const replacement =
+                        "csv" in input
+                            ? {
+                                  subjects: input.subjects,
+                                  rows: parseScores(input.csv, input.subjects),
+                              }
+                            : undefined;
                     const result = db.transaction(
                         (tx) => {
                             const current = tx
@@ -232,16 +270,21 @@ export function createScoreRoutes(db: AppDB, auth: Auth) {
                                     .get();
                                 if (existing)
                                     return { status: "duplicate" } as const;
+                            }
+                            if (replacement || title !== undefined) {
                                 tx.update(scoreReport)
-                                    .set({ title })
+                                    .set({
+                                        title,
+                                        subjects: replacement?.subjects,
+                                    })
                                     .where(eq(scoreReport.id, id))
                                     .run();
                             }
-                            if (rows) {
+                            if (replacement) {
                                 tx.delete(scoreRow)
                                     .where(eq(scoreRow.reportId, id))
                                     .run();
-                                insertRows(tx, id, rows);
+                                insertRows(tx, id, replacement.rows);
                             }
                             return {
                                 status: "saved",

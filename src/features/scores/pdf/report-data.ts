@@ -1,12 +1,14 @@
 import { boxRows } from "@tanstack/charts/box";
 
+import { scoreMetrics } from "#/shared/score-subjects";
+
 import { formatScore, rankScores, scoreOf } from "../view-model";
 import type { PdfRequest } from "./report-options";
-import { pdfMetrics, pdfRankColumns, pdfScopeLabel } from "./report-options";
+import { pdfRankColumns, pdfScopeLabel } from "./report-options";
 
 const classOrder = new Intl.Collator("zh-TW", { numeric: true });
 
-type PdfColumn = { label: string; widthPt?: number };
+type PdfColumn = { id: string; label: string; widthPt?: number };
 
 export function buildPdfReport(request: PdfRequest) {
     const { title, scope, sort } = request;
@@ -26,19 +28,22 @@ export function buildPdfReport(request: PdfRequest) {
                 a.seat - b.seat ||
                 a.id - b.id,
         );
-    const metrics = pdfMetrics.filter(({ index }) =>
+    const metrics = scoreMetrics(request.subjects).filter(({ index }) =>
         request.metricIndexes.includes(index),
     );
-    const rankColumns = pdfRankColumns.filter(({ key }) =>
+    const rankColumns = pdfRankColumns(request.subjects).filter(({ key }) =>
         request.ranks.includes(key),
     );
     const ranks = rankColumns.length ? rankScores(request.rows) : undefined;
     const columns: PdfColumn[] = [
-        { label: "班級", widthPt: 52 },
-        { label: "座號", widthPt: 32 },
-        { label: "姓名", widthPt: 72 },
-        ...metrics.map(({ label }) => ({ label })),
-        ...rankColumns.map(({ label }) => ({ label })),
+        { id: "classroom", label: "班級", widthPt: 52 },
+        { id: "seat", label: "座號", widthPt: 32 },
+        { id: "name", label: "姓名", widthPt: 72 },
+        ...metrics.map(({ label, index }) => ({
+            id: `metric-${index}`,
+            label,
+        })),
+        ...rankColumns.map(({ label, key }) => ({ id: key, label })),
     ];
 
     return {
@@ -75,6 +80,7 @@ export function buildPdfReport(request: PdfRequest) {
                 {
                     label,
                     max,
+                    isTotal: index < 0,
                     whiskerLow,
                     whiskerHigh,
                     q1,

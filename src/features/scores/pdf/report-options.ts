@@ -1,24 +1,28 @@
-import { subjects, total } from "#/shared/score-subjects";
+import type { ScoreSubject } from "#/shared/score-subjects";
+import { reportColumnLabel } from "#/shared/score-subjects";
 
 import type { ScoreEntry } from "../api";
 
-export const pdfMetrics = [...subjects, total].map((metric, position) => ({
-    ...metric,
-    index: position === subjects.length ? -1 : position,
-}));
-
-export const pdfRankColumns = [
+const rankColumns = [
     { key: "gradeRank", label: "總排名" },
     { key: "classRank", label: "班排" },
 ] as const;
 
-export type PdfRank = (typeof pdfRankColumns)[number]["key"];
+export function pdfRankColumns(subjects: ScoreSubject[]) {
+    return rankColumns.map(({ key, label }) => ({
+        key,
+        label: reportColumnLabel(subjects, label),
+    }));
+}
+
+export type PdfRank = (typeof rankColumns)[number]["key"];
 type PdfScope = { kind: "grade" } | { kind: "class"; classroom: string };
 export type PdfSort = "seat" | "total";
 
 export type PdfRequest = {
     title: string;
     rows: ScoreEntry[];
+    subjects: ScoreSubject[];
     scope: PdfScope;
     metricIndexes: number[];
     ranks: PdfRank[];

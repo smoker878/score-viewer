@@ -17,16 +17,13 @@ import {
     SelectTrigger,
     SelectValue,
 } from "#/components/ui/select";
-import { subjects, total } from "#/shared/score-subjects";
+import type { ScoreSubject } from "#/shared/score-subjects";
+import { scoreMetrics } from "#/shared/score-subjects";
 
 import type { ScoreEntry } from "./api";
 import { FilterOption, toggleOption } from "./filters";
 import { formatScore, scoreBuckets, scoreOf, summarize } from "./view-model";
 
-const metrics = [
-    ...subjects.map((subject, index) => ({ ...subject, index })),
-    { ...total, index: -1 },
-];
 const fill = "var(--score-chart-fill)";
 const stroke = "var(--score-chart-stroke)";
 const referenceColor = "var(--score-chart-reference)";
@@ -235,12 +232,17 @@ export function ScoreCharts({
     rows,
     allRows,
     selectedClasses,
+    subjects,
 }: {
     rows: ScoreEntry[];
     allRows: ScoreEntry[];
     selectedClasses: string[];
+    subjects: ScoreSubject[];
 }) {
-    const [selected, setSelected] = useState([0, 1, 2, 3, 4]);
+    const metrics = scoreMetrics(subjects);
+    const [selected, setSelected] = useState(() =>
+        subjects.map((_, index) => index),
+    );
     const [split, setSplit] = useState(false);
     const [focus, setFocus] = useState("0");
     const byClass = selectedClasses.map((name) => ({
@@ -250,8 +252,12 @@ export function ScoreCharts({
     const metric =
         metrics.find(({ index }) => String(index) === focus) ?? metrics[0];
     const chosen = metrics.filter(({ index }) => selected.includes(index));
-    const percentMetrics = chosen.filter(({ max }) => max === 100);
-    const otherMetrics = chosen.filter(({ max }) => max !== 100);
+    const percentMetrics = chosen.filter(
+        ({ max, index }) => index >= 0 && max === 100,
+    );
+    const otherMetrics = chosen.filter(
+        ({ max, index }) => index < 0 || max !== 100,
+    );
     const scope =
         rows.length === allRows.length
             ? "全年級"
@@ -259,13 +265,22 @@ export function ScoreCharts({
               ? `${selectedClasses[0]} 班`
               : "所選班級";
     const values = rows.map((row) => scoreOf(row, metric.index));
+    const isEssay = metric.index >= 0 && metric.label === "作文";
+    const standardStep = metric.index === -1 ? 50 : 10;
+    const step = Math.max(
+        Math.min(standardStep, Math.ceil(metric.max * 10) / 100),
+        Math.ceil(metric.max * 5) / 100,
+    );
     const distribution =
-        metric.max === 6
-            ? Array.from({ length: 7 }, (_, value) => ({
-                  label: String(value),
-                  value: values.filter((score) => score === value).length,
-              }))
-            : scoreBuckets(values, metric.max, metric.index === -1 ? 50 : 10);
+        isEssay && metric.max <= 10
+            ? Array.from(
+                  { length: Math.floor(metric.max) + 1 },
+                  (_, value) => ({
+                      label: String(value),
+                      value: values.filter((score) => score === value).length,
+                  }),
+              )
+            : scoreBuckets(values, metric.max, step);
     return (
         <div className="space-y-8">
             <section aria-labelledby="box-title" className="space-y-4">
@@ -463,7 +478,7 @@ export function ScoreCharts({
                             <Bars
                                 title={`${metric.label} · 班級平均`}
                                 max={metric.max}
-                                unit={metric.max === 6 ? "級分" : "分"}
+                                unit={isEssay ? "級分" : "分"}
                                 data={byClass.map(({ label, rows }) => ({
                                     label,
                                     value: summarize(rows, metric.index)
