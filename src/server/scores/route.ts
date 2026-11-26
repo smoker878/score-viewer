@@ -30,33 +30,35 @@ const titleSchema = z
         (title) => title.split("/").every(Boolean),
         "標題與每一層名稱都不可空白",
     );
+const subjectSchema = z.object({
+    label: z.string().min(1).max(subjectLabelLimit),
+    max: z.number().refine(isSubjectMax, "滿分須為正數，最多兩位小數"),
+});
+const subjectListSchema = z.array(subjectSchema).min(1, "至少需要一個科目");
+const subjectsSchema = subjectListSchema.refine(
+    (subjects) =>
+        Number.isSafeInteger(
+            subjects.reduce((sum, { max }) => sum + Math.round(max * 100), 0),
+        ),
+    "科目滿分加總超出可支援範圍",
+);
 const uploadSchema = z.object({
     title: titleSchema,
     csv: z.string().min(1),
-    subjects: z
-        .array(
-            z.object({
-                label: z.string().min(1).max(subjectLabelLimit),
-                max: z
-                    .number()
-                    .refine(isSubjectMax, "滿分須為正數，最多兩位小數"),
-            }),
-        )
-        .min(1, "至少需要一個科目")
-        .refine(
-            (subjects) =>
-                Number.isSafeInteger(
-                    subjects.reduce(
-                        (sum, { max }) => sum + Math.round(max * 100),
-                        0,
-                    ),
-                ),
-            "科目滿分加總超出可支援範圍",
-        ),
+    subjects: subjectsSchema,
 });
 const replacementSchema = uploadSchema.partial({ title: true });
 const updateSchema = z.union([
-    replacementSchema,
+    replacementSchema.strict(),
+    z.strictObject({
+        title: titleSchema.optional(),
+        maxUpdates: subjectListSchema.refine(
+            (updates) =>
+                new Set(updates.map(({ label }) => label)).size ===
+                updates.length,
+            "科目名稱不可重複",
+        ),
+    }),
     z.strictObject({ title: titleSchema }),
 ]);
 const reportFields = { id: scoreReport.id, title: scoreReport.title };
@@ -111,6 +113,38 @@ function insertRows(
             )
             .run();
     }
+}
+
+function updateSubjectMaxes(
+    tx: Pick<AppDB, "select">,
+    reportId: number,
+    current: readonly ScoreSubject[],
+    updates: readonly ScoreSubject[],
+) {
+    const labels = new Set(current.map(({ label }) => label));
+    if (updates.some(({ label }) => !labels.has(label))) {
+        return { message: "科目已變更，請重新開啟成績單確認科目" };
+    }
+    const maxByLabel = new Map(updates.map(({ label, max }) => [label, max]));
+    const subjects = current.map(({ label, max }) => ({
+        label,
+        max: maxByLabel.get(label) ?? max,
+    }));
+    const validated = subjectsSchema.safeParse(subjects);
+    if (!validated.success)
+        return { message: validated.error.issues[0].message };
+
+    const rows = tx
+        .select({ scores: scoreRow.scores })
+        .from(scoreRow)
+        .where(eq(scoreRow.reportId, reportId))
+        .all();
+    const exceeded = subjects.find(({ max }, index) =>
+        rows.some(({ scores }) => (scores[index] ?? 0) > max),
+    );
+    if (exceeded)
+        return { message: `「${exceeded.label}」的滿分低於該科已有的成績` };
+    return { subjects };
 }
 
 export function createScoreRoutes(db: AppDB, auth: Auth) {
@@ -246,15 +280,15 @@ export function createScoreRoutes(db: AppDB, auth: Auth) {
                 try {
                     const replacement =
                         "csv" in input
-                            ? {
-                                  subjects: input.subjects,
-                                  rows: parseScores(input.csv, input.subjects),
-                              }
+                            ? parseScores(input.csv, input.subjects)
                             : undefined;
                     const result = db.transaction(
                         (tx) => {
                             const current = tx
-                                .select(reportFields)
+                                .select({
+                                    ...reportFields,
+                                    subjects: scoreReport.subjects,
+                                })
                                 .from(scoreReport)
                                 .where(eq(scoreReport.id, id))
                                 .get();
@@ -271,12 +305,27 @@ export function createScoreRoutes(db: AppDB, auth: Auth) {
                                 if (existing)
                                     return { status: "duplicate" } as const;
                             }
-                            if (replacement || title !== undefined) {
+                            let subjects =
+                                "subjects" in input
+                                    ? input.subjects
+                                    : undefined;
+                            if ("maxUpdates" in input) {
+                                const result = updateSubjectMaxes(
+                                    tx,
+                                    id,
+                                    current.subjects,
+                                    input.maxUpdates,
+                                );
+                                if (result.message !== undefined)
+                                    return {
+                                        status: "invalid",
+                                        message: result.message,
+                                    } as const;
+                                subjects = result.subjects;
+                            }
+                            if (subjects || title !== undefined) {
                                 tx.update(scoreReport)
-                                    .set({
-                                        title,
-                                        subjects: replacement?.subjects,
-                                    })
+                                    .set({ title, subjects })
                                     .where(eq(scoreReport.id, id))
                                     .run();
                             }
@@ -284,7 +333,7 @@ export function createScoreRoutes(db: AppDB, auth: Auth) {
                                 tx.delete(scoreRow)
                                     .where(eq(scoreRow.reportId, id))
                                     .run();
-                                insertRows(tx, id, replacement.rows);
+                                insertRows(tx, id, replacement);
                             }
                             return {
                                 status: "saved",
@@ -295,6 +344,10 @@ export function createScoreRoutes(db: AppDB, auth: Auth) {
                     );
                     if (result.status === "missing") return reportNotFound(c);
                     if (result.status === "duplicate") return duplicateTitle(c);
+                    if (result.status === "invalid")
+                        return fail(c, result.message, 400, {
+                            code: "INVALID_SUBJECTS",
+                        });
                     return ok(c, result.report);
                 } catch (error) {
                     if (error instanceof CsvError)

@@ -31,9 +31,10 @@ const titleSchema = z
         "標題與每一層名稱都不可空白",
     );
 type Preview = Awaited<ReturnType<typeof previewReport>>;
+type MaxField = { label: string; max: string };
 
 type EditOptions = {
-    report: ReportItem;
+    report: ReportItem & { subjects: ScoreSubject[] };
     onCancel: () => void;
     onSaved: (report: ReportItem) => Promise<void>;
 };
@@ -46,9 +47,19 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
     const auth = useAuth();
     const [error, setError] = useState<Error | null>(null);
     const [file, setFile] = useState<File | null>(null);
+    const [original] = useState(() => ({
+        title: edit?.report.title ?? "",
+        subjects: edit?.report.subjects ?? [],
+    }));
+    const [currentFields, setCurrentFields] = useState<MaxField[]>(() =>
+        original.subjects.map(({ label, max }) => ({
+            label,
+            max: String(max),
+        })),
+    );
     const [draft, setDraft] = useState<{
         csv: string;
-        fields: { label: string; max: string }[];
+        fields: MaxField[];
     } | null>(null);
     const [invalidMax, setInvalidMax] = useState<number | null>(null);
     const [preview, setPreview] = useState<{
@@ -59,11 +70,40 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
     const [saved, setSaved] = useState<ReportItem | null>(null);
     const [fileKey, setFileKey] = useState(0);
     const cooldown = useRetryDelay(error);
+    const maxFields = file ? draft?.fields : edit ? currentFields : undefined;
     useEffect(() => {
         titleInput.current?.focus();
     }, []);
+
+    function parseMaxFields(fields: MaxField[]) {
+        const invalid = fields.findIndex(
+            ({ max }) =>
+                !decimalScorePattern.test(max.trim()) ||
+                !isSubjectMax(Number(max)),
+        );
+        if (invalid !== -1) {
+            maxToFocus.current = invalid;
+            setInvalidMax(invalid);
+            return;
+        }
+        setInvalidMax(null);
+        return fields.map(({ label, max }) => ({ label, max: Number(max) }));
+    }
+
+    function changeMaxField(index: number, max: string) {
+        if (!maxFields) return;
+        const fields = maxFields.map((field, position) =>
+            position === index ? { ...field, max } : field,
+        );
+        if (draft) setDraft({ ...draft, fields });
+        else setCurrentFields(fields);
+        setInvalidMax(null);
+        setPreview(null);
+        setError(null);
+    }
+
     const form = useForm({
-        defaultValues: { title: edit?.report.title ?? "" },
+        defaultValues: { title: original.title },
         validators: { onSubmit: z.object({ title: titleSchema }) },
         onSubmit: async ({ value }) => {
             setError(null);
@@ -72,11 +112,21 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                 .split("/")
                 .map((part) => part.trim())
                 .join("/");
-            const changedTitle =
-                title === edit?.report.title ? undefined : title;
+            const changedTitle = title === original.title ? undefined : title;
             try {
                 if (edit && (!file || preview)) {
-                    if (!preview && changedTitle === undefined) {
+                    const subjects =
+                        preview?.subjects ?? parseMaxFields(currentFields);
+                    if (!subjects) return;
+                    const maxUpdates = subjects.filter(
+                        ({ max }, index) =>
+                            max !== original.subjects[index]?.max,
+                    );
+                    if (
+                        !preview &&
+                        !maxUpdates.length &&
+                        changedTitle === undefined
+                    ) {
                         edit.onCancel();
                         return;
                     }
@@ -86,9 +136,11 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                             ? {
                                   title: changedTitle,
                                   csv: preview.csv,
-                                  subjects: preview.subjects,
+                                  subjects,
                               }
-                            : { title },
+                            : maxUpdates.length
+                              ? { title: changedTitle, maxUpdates }
+                              : { title },
                     );
                     await edit.onSaved(report);
                     return;
@@ -131,26 +183,13 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                     maxToFocus.current = 0;
                     setDraft({
                         csv,
-                        fields: labels.map((label) => ({ label, max: "" })),
+                        fields: labels.map((label) => ({ label, max: "100" })),
                     });
                     return;
                 }
                 const { csv, fields } = draft;
-                const invalid = fields.findIndex(
-                    ({ max }) =>
-                        !decimalScorePattern.test(max.trim()) ||
-                        !isSubjectMax(Number(max)),
-                );
-                if (invalid !== -1) {
-                    maxToFocus.current = invalid;
-                    setInvalidMax(invalid);
-                    return;
-                }
-                setInvalidMax(null);
-                const subjects = fields.map(({ label, max }) => ({
-                    label,
-                    max: Number(max),
-                }));
+                const subjects = parseMaxFields(fields);
+                if (!subjects) return;
                 const data = edit
                     ? await previewReplacement(edit.report.id, {
                           title: changedTitle,
@@ -188,7 +227,7 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                 </h2>
                 <p className="text-sm text-muted-foreground">
                     {edit
-                        ? "可以只改標題。若選擇新版 CSV，確認後會取代全部學生明細。"
+                        ? "可直接修改標題與各科滿分。若選擇新版 CSV，確認後會取代全部學生明細。"
                         : "選擇全年級的 UTF-8 CSV，確認後才會儲存。"}
                 </p>
             </div>
@@ -328,20 +367,22 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                                     </Button>
                                 )}
                             </div>
-                            {draft && (
+                            {maxFields && (
                                 <fieldset className="min-w-0 space-y-3 rounded-lg border p-4">
                                     <legend className="px-1 text-sm font-semibold">
-                                        科目滿分（{draft.fields.length} 科）
+                                        科目滿分（{maxFields.length} 科）
                                     </legend>
                                     <p
                                         id={`${id}-max-help`}
                                         className="text-sm text-muted-foreground"
                                     >
-                                        請填寫每一科的滿分。滿分須大於
-                                        0，最多兩位小數。
+                                        {draft
+                                            ? "各科預填 100 分，可逐科修改。"
+                                            : "滿分不得低於該科已有的成績。"}
+                                        滿分須大於 0，最多兩位小數。
                                     </p>
                                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                                        {draft.fields.map(
+                                        {maxFields.map(
                                             ({ label, max }, index) => {
                                                 const fieldId = `${id}-max-${index}`;
                                                 return (
@@ -370,36 +411,13 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                                                                     ? `${fieldId}-error`
                                                                     : `${id}-max-help`
                                                             }
-                                                            onChange={(
-                                                                event,
-                                                            ) => {
-                                                                const value =
+                                                            onChange={(event) =>
+                                                                changeMaxField(
+                                                                    index,
                                                                     event.target
-                                                                        .value;
-                                                                setDraft({
-                                                                    ...draft,
-                                                                    fields: draft.fields.map(
-                                                                        (
-                                                                            field,
-                                                                            position,
-                                                                        ) =>
-                                                                            position ===
-                                                                            index
-                                                                                ? {
-                                                                                      ...field,
-                                                                                      max: value,
-                                                                                  }
-                                                                                : field,
-                                                                    ),
-                                                                });
-                                                                setInvalidMax(
-                                                                    null,
-                                                                );
-                                                                setPreview(
-                                                                    null,
-                                                                );
-                                                                setError(null);
-                                                            }}
+                                                                        .value,
+                                                                )
+                                                            }
                                                         />
                                                         {invalidMax ===
                                                             index && (
@@ -463,7 +481,7 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                                                 ? "確認取代成績"
                                                 : "確認儲存成績單"
                                             : edit && !file
-                                              ? "儲存標題"
+                                              ? "儲存修改"
                                               : draft
                                                 ? "檢查成績並預覽"
                                                 : "讀取 CSV 科目"}

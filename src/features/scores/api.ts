@@ -43,6 +43,10 @@ export function reportQuery(id: number | undefined) {
 }
 
 type ReportCsv = { csv: string; subjects: ScoreSubject[] };
+type ReportUpdate =
+    | (ReportCsv & { title?: string })
+    | { maxUpdates: ScoreSubject[]; title?: string }
+    | { title: string };
 
 export async function previewReport(json: ReportCsv & { title: string }) {
     const response = await reports.preview.$post({ json });
@@ -68,10 +72,7 @@ export async function saveReport(json: ReportCsv & { title: string }) {
     return (await response.json()).data;
 }
 
-export async function updateReport(
-    id: number,
-    json: (ReportCsv & { title?: string }) | { title: string },
-) {
+export async function updateReport(id: number, json: ReportUpdate) {
     const response = await details.$patch({ param: { id: String(id) }, json });
     if (!response.ok) throw await toApiError(response);
     return (await response.json()).data;

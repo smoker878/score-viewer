@@ -4,9 +4,10 @@ import { ArrowLeft } from "lucide-react";
 
 import { RequestError } from "#/components/request-error";
 import { buttonVariants } from "#/components/ui/button";
+import { ApiClientError } from "#/lib/api-error";
 
 import type { ReportItem } from "./api";
-import { reportQuery, reportsKey, reportsQuery } from "./api";
+import { reportQuery, reportsKey } from "./api";
 import { ReportForm } from "./report-form";
 
 declare module "@tanstack/react-router" {
@@ -40,10 +41,16 @@ export function NewReportPage() {
 }
 
 export function EditReportPage({ reportId }: { reportId: string }) {
-    const list = useQuery(reportsQuery);
+    const id = Number(reportId);
+    const validId =
+        Number.isSafeInteger(id) && id > 0 && String(id) === reportId;
+    const detail = useQuery(reportQuery(validId ? id : undefined));
     const client = useQueryClient();
     const navigate = useNavigate();
-    const report = list.data?.find((item) => String(item.id) === reportId);
+    const report = detail.data;
+    const missing =
+        !validId ||
+        (detail.error instanceof ApiClientError && detail.error.status === 404);
 
     async function finishEditing(updated: ReportItem) {
         const listFilter = { queryKey: reportsKey, exact: true };
@@ -51,15 +58,15 @@ export function EditReportPage({ reportId }: { reportId: string }) {
         client.setQueryData<ReportItem[]>(reportsKey, (items) =>
             items?.map((item) => (item.id === updated.id ? updated : item)),
         );
-        client.removeQueries({
-            queryKey: reportQuery(updated.id).queryKey,
-            exact: true,
-        });
         void client.invalidateQueries(listFilter);
         await navigate({
             to: "/login",
             replace: true,
             state: { reportUpdated: true },
+        });
+        client.removeQueries({
+            queryKey: reportQuery(updated.id).queryKey,
+            exact: true,
         });
     }
 
@@ -77,19 +84,19 @@ export function EditReportPage({ reportId }: { reportId: string }) {
             ) : (
                 <section className="space-y-4">
                     <h2 className="text-xl font-semibold">修改成績單</h2>
-                    {list.isError ? (
-                        <RequestError
-                            error={list.error}
-                            busy={list.isFetching}
-                            onRetry={() => void list.refetch()}
-                        />
-                    ) : list.isPending || list.isFetching ? (
-                        <output className="block text-sm text-muted-foreground">
-                            正在載入成績單…
-                        </output>
-                    ) : (
+                    {missing ? (
                         <output className="block text-sm text-muted-foreground">
                             找不到這份成績單，可能已被刪除。請返回清單查看。
+                        </output>
+                    ) : detail.isError ? (
+                        <RequestError
+                            error={detail.error}
+                            busy={detail.isFetching}
+                            onRetry={() => void detail.refetch()}
+                        />
+                    ) : (
+                        <output className="block text-sm text-muted-foreground">
+                            正在載入成績單…
                         </output>
                     )}
                 </section>

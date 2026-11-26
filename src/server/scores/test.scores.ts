@@ -217,7 +217,8 @@ describe("Grade report API", () => {
         );
         expect(lowerMax.status).toBe(400);
         expect(
-            (await write("PATCH", path, { title, subjects }, cookie)).status,
+            (await write("PATCH", path, { title, csv: "", subjects }, cookie))
+                .status,
         ).toBe(400);
         const duplicate = await write(
             "PATCH",
@@ -315,5 +316,62 @@ describe("Grade report API", () => {
             (await post(`${path}/preview`, { title, ...replacement }, cookie))
                 .status,
         ).toBe(404);
+    });
+
+    it("updates existing subject maximums without replacing rows", async () => {
+        const cookie = await adminCookie("max_editor");
+        const title = "滿分設定/初版";
+        const created = await post("reports", { title, csv, subjects }, cookie);
+        expect(created.status).toBe(201);
+        const {
+            data: { id },
+        } = await created.json();
+        const path = `reports/${id}`;
+        const before = (await (await get(path)).json()).data;
+        const rejected = await write(
+            "PATCH",
+            path,
+            {
+                title: "滿分設定/不應儲存",
+                maxUpdates: [{ label: "英文", max: 90 }],
+            },
+            cookie,
+        );
+        expect(rejected.status).toBe(400);
+        expect(await rejected.json()).toMatchObject({
+            error: {
+                code: "INVALID_SUBJECTS",
+                message: expect.stringContaining("英文"),
+            },
+        });
+        expect(
+            (
+                await write(
+                    "PATCH",
+                    path,
+                    { maxUpdates: [{ label: "未知科目", max: 100 }] },
+                    cookie,
+                )
+            ).status,
+        ).toBe(400);
+        expect((await (await get(path)).json()).data).toEqual(before);
+
+        const englishUpdate = { maxUpdates: [{ label: "英文", max: 90.5 }] };
+        const mathUpdate = { maxUpdates: [{ label: "數學", max: 110 }] };
+        expect((await write("PATCH", path, englishUpdate, cookie)).status).toBe(
+            200,
+        );
+        expect((await write("PATCH", path, mathUpdate, cookie)).status).toBe(
+            200,
+        );
+        expect((await (await get(path)).json()).data).toEqual({
+            ...before,
+            subjects: [
+                subjects[0],
+                englishUpdate.maxUpdates[0],
+                mathUpdate.maxUpdates[0],
+                ...subjects.slice(3),
+            ],
+        });
     });
 });
