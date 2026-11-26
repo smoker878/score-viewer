@@ -6,6 +6,8 @@ const fontSize = 9;
 const paddingHorizontal = 4;
 const graphemes = new Intl.Segmenter("zh-TW");
 
+export const tableHeaderFontFamily = "Noto Sans TC Table Header";
+
 function cellLines(value: string, widthPt: number | undefined) {
     if (!widthPt || /^\d+$/u.test(value)) return [{ offset: 0, text: value }];
     const limit = Math.floor((widthPt - 2 * paddingHorizontal) / fontSize);
@@ -50,14 +52,27 @@ export function PdfcnDataTable({
             <Row header>
                 {columns.map(({ label }) => (
                     <Cell key={label} style={{ ...cell, borderBottomWidth: 1 }}>
-                        <Text style={{ ...text, fontWeight: 700 }}>
+                        <Text
+                            style={{
+                                ...text,
+                                fontFamily: tableHeaderFontFamily,
+                                fontWeight: 700,
+                            }}
+                        >
                             {label}
                         </Text>
                     </Cell>
                 ))}
             </Row>
-            {rows.map((row) => (
-                <Row key={row.id} style={{ wrap: false }}>
+            {rows.map((row, index) => (
+                <Row
+                    key={row.id}
+                    style={{
+                        wrap: false,
+                        backgroundColor:
+                            index % 2 === 1 ? "#f2f2f2" : undefined,
+                    }}
+                >
                     {columns.map(({ label, widthPt }, columnIndex) => (
                         <Cell key={label} style={cell}>
                             {cellLines(row.values[columnIndex], widthPt).map(

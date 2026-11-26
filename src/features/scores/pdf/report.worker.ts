@@ -3,6 +3,7 @@ import { init, renderDocument } from "@formepdf/core/worker";
 import { createElement } from "react";
 
 import fontUrl from "../NotoSansTC.ttf?url";
+import boldFontUrl from "../NotoSansTC-Bold.ttf?url";
 import { buildPdfReport } from "./report-data";
 import { ReportDocument } from "./report-document";
 import type { PdfRequest, PdfResult } from "./report-options";
@@ -18,7 +19,7 @@ worker.onmessage = async ({ data }) => {
         await init(new URL(wasmUrl, self.location.href));
         const bytes = Uint8Array.from(
             await renderDocument(
-                createElement(ReportDocument, { report, fontUrl }),
+                createElement(ReportDocument, { report, fontUrl, boldFontUrl }),
             ),
         ).buffer;
         worker.postMessage({ bytes }, [bytes]);

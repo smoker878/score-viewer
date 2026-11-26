@@ -15,6 +15,8 @@
 - 百分制、作文級分、總成績分開畫，不混用分數軸。圖表附可展開的文字數值，不顯示學生姓名。
 - 「匯出 PDF」可選全年級或單一班級，另選科目、總成績、排名欄位及排序。使用 pdfcn 的 Forme 表格與瀏覽器 Worker 產生黑白 A4 PDF（標題、箱型圖、成績表），不受畫面搜尋或分頁影響。箱型圖由 TanStack Charts 產生向量圖：百分制科目同圖分列、共用 0–100 刻度，作文和總成績各自獨立。五數只標數字，相同值合併，太近時錯開並以細線連回原位。平均值標在與三角形相同的水平位置。內嵌的 Noto Sans TC 字型隨站提供，授權見 `src/features/scores/NotoSansTC-OFL.txt`。
 
+- PDF 成績表使用粗體欄名，偶數資料列加淺灰底，跨頁不重新計算奇偶。表頭用的 `NotoSansTC-Bold.ttf` 來自 [Google Fonts 的繁體中文靜態粗體](https://fonts.googleapis.com/css?family=Noto+Sans+TC:700&subset=chinese-traditional)，沿用同一份 OFL 授權。
+
 ## 走查
 
 使用既有 shadcn primitives 與 `styles.css` tokens。檢查 375／768／1280 寬度、鍵盤焦點、側欄展開、表格橫捲、班級全選／半選／全清、空結果、缺分和排序。後台走查未登入、格式錯誤、不存入的預覽、重名保留檔案、成功後開啟新成績單、改名、取代、取消與確認刪除，以及 401／429 提示。

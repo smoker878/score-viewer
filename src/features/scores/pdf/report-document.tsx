@@ -1,6 +1,6 @@
 import { Document, Page, Svg, Text, View } from "@formepdf/react";
 
-import { PdfcnDataTable } from "./pdfcn-data-table";
+import { PdfcnDataTable, tableHeaderFontFamily } from "./pdfcn-data-table";
 import { buildPdfBoxPlot, plotLabelWidth, plotWidth } from "./report-box-plot";
 import type { PdfReport } from "./report-data";
 
@@ -103,16 +103,25 @@ function PlotRow({
 export function ReportDocument({
     report,
     fontUrl,
+    boldFontUrl,
 }: {
     report: PdfReport;
     fontUrl: string;
+    boldFontUrl: string;
 }) {
     const scales = new Set(report.boxes.map(({ max }) => max));
     return (
         <Document
             title={`${report.title} — ${report.scope}`}
             lang="zh-TW"
-            fonts={[{ family: reportFontFamily, src: fontUrl }]}
+            fonts={[
+                { family: reportFontFamily, src: fontUrl },
+                {
+                    family: tableHeaderFontFamily,
+                    src: boldFontUrl,
+                    fontWeight: 700,
+                },
+            ]}
             style={{
                 fontFamily: reportFontFamily,
                 fontSize: 10,

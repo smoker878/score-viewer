@@ -148,6 +148,9 @@ function descendants(elements: ElementInfo[]): ElementInfo[] {
 }
 
 const fontUrl = fileURLToPath(new URL("../NotoSansTC.ttf", import.meta.url));
+const boldFontUrl = fileURLToPath(
+    new URL("../NotoSansTC-Bold.ttf", import.meta.url),
+);
 
 it("only renders selected chart groups and keeps inline labels and ticks inside the chart frame", async () => {
     const report = buildPdfReport({ ...request, metricIndexes: [0] });
@@ -161,7 +164,7 @@ it("only renders selected chart groups and keeps inline labels and ticks inside 
         average: 80,
     };
     const { layout } = await renderDocumentWithLayout(
-        createElement(ReportDocument, { report, fontUrl }),
+        createElement(ReportDocument, { report, fontUrl, boldFontUrl }),
     );
     const nodes = descendants(layout.pages[0].elements);
     const chart = nodes.find(({ nodeType }) => nodeType === "Svg");
@@ -198,10 +201,16 @@ it("renders A4 with a chart on page one and intact rows under a repeated table h
         })),
     });
     const { pdf, layout } = await renderDocumentWithLayout(
-        createElement(ReportDocument, { report, fontUrl }),
+        createElement(ReportDocument, { report, fontUrl, boldFontUrl }),
     );
     expect(new TextDecoder().decode(pdf.subarray(0, 5))).toBe("%PDF-");
-    expect(new TextDecoder().decode(pdf)).toContain("/FontFile2");
+    const pdfText = new TextDecoder().decode(pdf);
+    expect(pdfText.match(/\/FontFile2\b/g)?.length).toBeGreaterThanOrEqual(2);
+    const baseFonts = Array.from(
+        pdfText.matchAll(/\/BaseFont\s*\/([^\s>]+)/g),
+        ([, name]) => name,
+    );
+    expect(baseFonts).toContain("NotoSansTCTableHeader-Bold");
     expect(layout.pages.length).toBeGreaterThan(1);
     const first = layout.pages[0];
     expect(first.width).toBeCloseTo(595.28, 0);
@@ -265,6 +274,13 @@ it("renders A4 with a chart on page one and intact rows under a repeated table h
         expect(header.children.map(textOf)).toEqual(
             report.columns.map(({ label }) => label),
         );
+        expect(header.style.backgroundColor).toBeUndefined();
+        for (const cell of header.children) {
+            expect(cell.children[0].style).toMatchObject({
+                fontFamily: "Noto Sans TC Table Header",
+                fontWeight: 700,
+            });
+        }
         expect(header.width).toBeCloseTo(page.contentWidth, 0);
         expect(header.children[1].width).toBeCloseTo(32, 0);
         expect(header.children[2].width).toBeCloseTo(72, 0);
@@ -281,6 +297,16 @@ it("renders A4 with a chart on page one and intact rows under a repeated table h
             }
         }
         for (const row of body) {
+            if (seats.length % 2 === 0) {
+                expect(row.style.backgroundColor).toBeUndefined();
+            } else {
+                const gray = 242 / 255;
+                expect(row.style.backgroundColor).toMatchObject({
+                    r: expect.closeTo(gray),
+                    g: expect.closeTo(gray),
+                    b: expect.closeTo(gray),
+                });
+            }
             expect(
                 textOf(row.children[1]),
                 JSON.stringify(row.children.map(textOf)),
