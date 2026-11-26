@@ -29,3 +29,20 @@ export function reportTree(items: ReportItem[], selected?: number) {
 export function sortedReportBranches(node: ReportBranch) {
     return [...node.children].sort(([a], [b]) => byName.compare(a, b));
 }
+
+export function searchReportTree(root: ReportBranch, query: string) {
+    const results: { id: number; name: string; path: string[] }[] = [];
+
+    function visit(node: ReportBranch, path: string[], parentMatches: boolean) {
+        for (const [name, child] of sortedReportBranches(node)) {
+            const matches = parentMatches || name.toLowerCase().includes(query);
+            if (child.report && matches) {
+                results.push({ id: child.report.id, name, path });
+            }
+            if (child.children.size) visit(child, [...path, name], matches);
+        }
+    }
+
+    visit(root, [], false);
+    return results;
+}

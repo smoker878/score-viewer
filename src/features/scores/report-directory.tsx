@@ -6,10 +6,126 @@ import { Fragment, useEffect, useRef } from "react";
 import { RequestError } from "#/components/request-error";
 
 import type { ReportItem } from "./api";
+import { ReportTree, SearchableReports } from "./report-browser";
 import { type ReportBranch, sortedReportBranches } from "./report-tree";
 
 const entryClass =
-    "flex min-h-14 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium hover:bg-muted";
+    "flex min-h-11 items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-ring";
+
+function ReportColumns({
+    tree,
+    parts,
+}: {
+    tree: ReportBranch;
+    parts: string[];
+}) {
+    const scroller = useRef<HTMLDivElement>(null);
+    const columns = [{ name: "根目錄", path: "", node: tree }];
+    for (const part of parts) {
+        const parent = columns[columns.length - 1];
+        const node = parent.node.children.get(part);
+        if (!node?.children.size) break;
+        const path = parent.path ? `${parent.path}/${part}` : part;
+        columns.push({ name: part, path, node });
+    }
+    const currentPath = columns[columns.length - 1].path;
+
+    useEffect(() => {
+        if (scroller.current)
+            scroller.current.scrollLeft = currentPath
+                ? scroller.current.scrollWidth
+                : 0;
+    }, [currentPath]);
+
+    return (
+        <div
+            ref={scroller}
+            className="hidden overflow-x-auto overscroll-x-contain rounded-lg border lg:block"
+        >
+            <div className="flex min-h-64 min-w-max divide-x">
+                {columns.map(({ name, path, node }, index) => (
+                    <section
+                        key={path}
+                        aria-label={name}
+                        className="w-60 shrink-0"
+                    >
+                        <h2 className="break-all border-b bg-muted/40 px-3 py-2 text-sm font-medium">
+                            {name}
+                        </h2>
+                        <ul className="space-y-1 p-1">
+                            {sortedReportBranches(node).map(
+                                ([label, branch]) => {
+                                    const folder = path
+                                        ? `${path}/${label}`
+                                        : label;
+                                    const onPath =
+                                        columns[index + 1]?.path === folder;
+                                    return (
+                                        <Fragment key={label}>
+                                            {branch.children.size > 0 && (
+                                                <li>
+                                                    <Link
+                                                        to="/"
+                                                        search={{ folder }}
+                                                        resetScroll={false}
+                                                        activeOptions={{
+                                                            exact: true,
+                                                        }}
+                                                        aria-current={
+                                                            onPath
+                                                                ? "location"
+                                                                : undefined
+                                                        }
+                                                        className={`${entryClass} ${onPath ? "bg-primary/10 font-semibold text-primary hover:bg-primary/15" : ""}`}
+                                                    >
+                                                        <Folder
+                                                            className="size-4 shrink-0"
+                                                            aria-hidden
+                                                        />
+                                                        <span className="min-w-0 flex-1 break-all">
+                                                            <span className="sr-only">
+                                                                資料夾：
+                                                            </span>
+                                                            {label}
+                                                        </span>
+                                                        <ChevronRight
+                                                            className="size-4 shrink-0"
+                                                            aria-hidden
+                                                        />
+                                                    </Link>
+                                                </li>
+                                            )}
+                                            {branch.report && (
+                                                <li>
+                                                    <Link
+                                                        to="/"
+                                                        search={{
+                                                            report: branch
+                                                                .report.id,
+                                                        }}
+                                                        className={entryClass}
+                                                    >
+                                                        <FileSpreadsheet
+                                                            className="size-4 shrink-0 text-muted-foreground"
+                                                            aria-hidden
+                                                        />
+                                                        <span className="min-w-0 break-all">
+                                                            {label}
+                                                        </span>
+                                                    </Link>
+                                                </li>
+                                            )}
+                                        </Fragment>
+                                    );
+                                },
+                            )}
+                        </ul>
+                    </section>
+                ))}
+            </div>
+        </div>
+    );
+}
 
 export function ReportDirectory({
     folder,
@@ -20,151 +136,76 @@ export function ReportDirectory({
     tree?: ReportBranch;
     list: UseQueryResult<ReportItem[]>;
 }) {
-    const heading = useRef<HTMLHeadingElement>(null);
-    const previousFolder = useRef(folder);
-    useEffect(() => {
-        if (previousFolder.current !== folder) {
-            previousFolder.current = folder;
-            heading.current?.focus();
-        }
-    }, [folder]);
-
     const parts = folder?.split("/") ?? [];
     const current = parts.reduce(
         (node, part) => node?.children.get(part),
         tree,
     );
-    const entries = current ? sortedReportBranches(current) : [];
-    const isFolder = !!current?.children.size;
 
     return (
         <section
             aria-labelledby="report-directory-heading"
-            className="space-y-4"
+            className="space-y-3"
         >
-            {folder && (
-                <nav aria-label="資料夾路徑">
-                    <ol className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-                        <li>
-                            <Link
-                                to="/"
-                                search={{}}
-                                className="inline-flex min-h-11 items-center underline underline-offset-4"
-                            >
-                                所有成績單
-                            </Link>
-                        </li>
-                        {parts.map((part, index) => {
-                            const path = parts.slice(0, index + 1).join("/");
-                            return (
-                                <li
-                                    key={path}
-                                    className="flex min-w-0 items-center gap-2"
-                                >
-                                    <ChevronRight
-                                        className="size-4 shrink-0"
-                                        aria-hidden
-                                    />
-                                    {path === folder ? (
-                                        <span
-                                            className="break-all"
-                                            aria-current="page"
-                                        >
-                                            {part}
-                                        </span>
-                                    ) : (
-                                        <Link
-                                            to="/"
-                                            search={{ folder: path }}
-                                            className="inline-flex min-h-11 items-center break-all underline underline-offset-4"
-                                        >
-                                            {part}
-                                        </Link>
-                                    )}
-                                </li>
-                            );
-                        })}
-                    </ol>
-                </nav>
-            )}
             <h1
                 id="report-directory-heading"
-                ref={heading}
-                tabIndex={-1}
-                className="break-all text-2xl font-semibold tracking-tight sm:text-3xl"
+                className="px-4 text-2xl font-semibold tracking-tight sm:px-6 sm:text-3xl lg:px-0"
             >
-                {parts.at(-1) ?? "所有成績單"}
+                所有成績單
             </h1>
-            {list.isPending && (
-                <p aria-live="polite" className="text-sm text-muted-foreground">
-                    正在載入成績單…
-                </p>
-            )}
-            {list.isError && (
-                <RequestError
-                    error={list.error}
-                    busy={list.isFetching}
-                    onRetry={() => void list.refetch()}
-                />
-            )}
-            {tree && (folder ? !isFolder : entries.length === 0) && (
-                <p className="text-sm text-muted-foreground">
-                    {folder
-                        ? "找不到這個資料夾，請返回所有成績單。"
-                        : "尚未上傳成績單"}
-                </p>
-            )}
-            {entries.length > 0 && (
-                <ul className="divide-y rounded-lg border p-1">
-                    {entries.map(([label, branch]) => (
-                        <Fragment key={label}>
-                            {branch.children.size > 0 && (
-                                <li>
-                                    <Link
-                                        to="/"
-                                        search={{
-                                            folder: [...parts, label].join("/"),
-                                        }}
-                                        className={entryClass}
-                                    >
-                                        <Folder
-                                            className="size-5 shrink-0 text-primary"
-                                            aria-hidden
-                                        />
-                                        <span className="min-w-0 flex-1 break-all">
-                                            <span className="sr-only">
-                                                資料夾：
-                                            </span>
-                                            {label}
-                                        </span>
-                                        <ChevronRight
-                                            className="size-4 shrink-0 text-muted-foreground"
-                                            aria-hidden
-                                        />
-                                    </Link>
-                                </li>
-                            )}
-                            {branch.report && (
-                                <li>
-                                    <Link
-                                        to="/"
-                                        search={{ report: branch.report.id }}
-                                        className={entryClass}
-                                    >
-                                        <FileSpreadsheet
-                                            className="size-5 shrink-0 text-muted-foreground"
-                                            aria-hidden
-                                        />
-                                        <span className="min-w-0 break-all">
-                                            {label}
-                                        </span>
-                                    </Link>
-                                </li>
-                            )}
-                        </Fragment>
-                    ))}
-                </ul>
-            )}
+            <SearchableReports
+                tree={tree}
+                view="/"
+                searchClassName="px-4 sm:px-6 lg:px-0"
+            >
+                {list.isPending && (
+                    <p
+                        aria-live="polite"
+                        className="px-4 text-sm text-muted-foreground lg:px-0"
+                    >
+                        正在載入成績單…
+                    </p>
+                )}
+                {list.isError && (
+                    <div className="px-4 lg:px-0">
+                        <RequestError
+                            error={list.error}
+                            busy={list.isFetching}
+                            onRetry={() => void list.refetch()}
+                        />
+                    </div>
+                )}
+                {tree && folder && !current?.children.size && (
+                    <p className="px-4 py-2 text-sm text-muted-foreground lg:px-0">
+                        找不到這個資料夾。
+                        <Link
+                            to="/"
+                            search={{}}
+                            className="underline underline-offset-4"
+                        >
+                            返回根目錄
+                        </Link>
+                    </p>
+                )}
+                {tree && !tree.children.size && (
+                    <p className="px-4 text-sm text-muted-foreground lg:px-0">
+                        尚未上傳成績單
+                    </p>
+                )}
+                {!!tree?.children.size && (
+                    <>
+                        <ReportColumns tree={tree} parts={parts} />
+                        <div className="border-y px-2 py-1 lg:hidden">
+                            <ReportTree
+                                key={folder}
+                                node={tree}
+                                view="/"
+                                openPath={parts}
+                            />
+                        </div>
+                    </>
+                )}
+            </SearchableReports>
         </section>
     );
 }

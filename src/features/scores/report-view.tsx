@@ -4,9 +4,7 @@ import {
     ArrowLeft,
     BookOpen,
     ChartNoAxesCombined,
-    ChevronRight,
     FileSpreadsheet,
-    Folder,
     LayoutList,
     Menu,
     Upload,
@@ -23,12 +21,9 @@ import { ApiClientError } from "#/lib/api-error";
 import { reportQuery, reportsQuery } from "./api";
 import { FilterOption, toggleOption } from "./filters";
 import { ReportExport } from "./pdf/report-export";
+import { ReportTree, SearchableReports } from "./report-browser";
 import { ReportDirectory } from "./report-directory";
-import {
-    type ReportBranch,
-    reportTree,
-    sortedReportBranches,
-} from "./report-tree";
+import { reportTree } from "./report-tree";
 import { ScoreTable } from "./score-table";
 
 const Charts = lazy(() =>
@@ -45,73 +40,6 @@ export const homeSearch = reportSearch.extend({
 });
 type Search = z.infer<typeof homeSearch>;
 type View = "/" | "/charts";
-
-function ReportTree({
-    node,
-    view,
-    selected,
-}: {
-    node: ReportBranch;
-    view: View;
-    selected: number | undefined;
-}) {
-    return (
-        <ul className="space-y-1">
-            {sortedReportBranches(node).map(([label, child]) => {
-                const active =
-                    child.report?.id === selected && child.report !== undefined;
-                const link = child.report && (
-                    <Dialog.Close asChild>
-                        <Link
-                            to={view}
-                            search={{ report: child.report.id }}
-                            aria-current={active ? "page" : undefined}
-                            className={`flex min-h-11 min-w-0 items-center gap-2 rounded-md border-l-2 px-2 text-sm hover:bg-muted ${active ? "border-primary bg-primary/10 font-semibold text-primary" : "border-transparent"}`}
-                        >
-                            <FileSpreadsheet
-                                className="size-4 shrink-0"
-                                aria-hidden
-                            />
-                            <span className="break-all">{label}</span>
-                        </Link>
-                    </Dialog.Close>
-                );
-                return (
-                    <li key={label}>
-                        {child.children.size ? (
-                            <details
-                                open={child.active || undefined}
-                                className="group/folder"
-                            >
-                                <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-md px-2 text-sm font-medium hover:bg-muted">
-                                    <ChevronRight
-                                        className="size-3.5 shrink-0 group-open/folder:rotate-90"
-                                        aria-hidden
-                                    />
-                                    <Folder
-                                        className="size-4 shrink-0 text-muted-foreground"
-                                        aria-hidden
-                                    />
-                                    <span className="break-all">{label}</span>
-                                </summary>
-                                <div className="ml-2 space-y-1 border-l pl-2">
-                                    {link}
-                                    <ReportTree
-                                        node={child}
-                                        view={view}
-                                        selected={selected}
-                                    />
-                                </div>
-                            </details>
-                        ) : (
-                            link
-                        )}
-                    </li>
-                );
-            })}
-        </ul>
-    );
-}
 
 export function ReportView({ view, search }: { view: View; search: Search }) {
     const navigate = useNavigate({ from: view });
@@ -255,13 +183,22 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                                 尚未上傳成績單
                                             </p>
                                         )}
-                                        {tree && tree.children.size > 0 && (
-                                            <ReportTree
-                                                node={tree}
-                                                view={view}
-                                                selected={selected}
-                                            />
-                                        )}
+                                        <SearchableReports
+                                            tree={tree}
+                                            view={view}
+                                            selected={selected}
+                                            inDialog
+                                            searchClassName="mb-3"
+                                        >
+                                            {!!tree?.children.size && (
+                                                <ReportTree
+                                                    node={tree}
+                                                    view={view}
+                                                    selected={selected}
+                                                    inDialog
+                                                />
+                                            )}
+                                        </SearchableReports>
                                     </nav>
                                 </Dialog.Content>
                             </Dialog.Portal>
@@ -269,8 +206,12 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                     </div>
                 </div>
             </header>
-            <div className="mx-auto max-w-screen-2xl px-4 py-5 sm:px-6">
-                <main className="min-w-0 rounded-xl border bg-card p-4 shadow-xs sm:p-6">
+            <div
+                className={`mx-auto max-w-screen-2xl py-5 ${showDirectory ? "lg:px-6" : "px-4 sm:px-6"}`}
+            >
+                <main
+                    className={`min-w-0 bg-card shadow-xs ${showDirectory ? "border-y py-4 lg:rounded-xl lg:border lg:p-6" : "rounded-xl border p-4 sm:p-6"}`}
+                >
                     {showDirectory && (
                         <ReportDirectory
                             folder={hydrated ? search.folder : undefined}
