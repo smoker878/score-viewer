@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import {
     Pagination,
@@ -21,11 +21,53 @@ export function ScorePagination({
     pageCount: number;
     onPageChange: (pageIndex: number) => void;
 }) {
+    const navRef = useRef<HTMLElement>(null);
     const contentRef = useRef<HTMLUListElement>(null);
+    const focusOnPage = useRef<number | null>(null);
+    const [fittingButtons, setFittingButtons] = useState(maxVisiblePages + 2);
+    const canPaginate = pageCount > 1 && pageIndex < pageCount;
 
-    if (pageCount <= 1 || pageIndex >= pageCount) return null;
+    useLayoutEffect(() => {
+        const nav = navRef.current;
+        const content = contentRef.current;
+        if (!canPaginate || !nav || !content) return;
 
-    const visiblePages = Math.min(maxVisiblePages, pageCount);
+        function fitButtons(width: number, list: HTMLUListElement) {
+            const buttonWidth =
+                list.firstElementChild?.getBoundingClientRect().width;
+            if (!buttonWidth) return;
+            const gap =
+                Number.parseFloat(getComputedStyle(list).columnGap) || 0;
+            setFittingButtons(Math.floor((width + gap) / (buttonWidth + gap)));
+        }
+
+        fitButtons(nav.getBoundingClientRect().width, content);
+        const observer = new ResizeObserver(([entry]) => {
+            if (entry) fitButtons(entry.contentRect.width, content);
+        });
+        observer.observe(nav);
+        return () => observer.disconnect();
+    }, [canPaginate]);
+
+    useLayoutEffect(() => {
+        if (focusOnPage.current !== pageIndex) return;
+        focusOnPage.current = null;
+        contentRef.current
+            ?.querySelector<HTMLButtonElement>('[aria-current="page"]')
+            ?.focus();
+    }, [pageIndex]);
+
+    if (!canPaginate) return null;
+
+    const lastPageIndex = pageCount - 1;
+    const hasPrevious = pageIndex > 0;
+    const hasNext = pageIndex < lastPageIndex;
+    const arrowCount = Number(hasPrevious) + Number(hasNext);
+    const visiblePages = Math.min(
+        maxVisiblePages,
+        pageCount,
+        Math.max(1, fittingButtons - arrowCount),
+    );
     const firstPageIndex = Math.max(
         0,
         Math.min(
@@ -33,27 +75,18 @@ export function ScorePagination({
             pageCount - visiblePages,
         ),
     );
-    const lastPageIndex = pageCount - 1;
-
     function changePageFromArrow(index: number) {
         // Keep keyboard focus in this pagination when the arrow disappears.
         if (index === 0 || index === lastPageIndex) {
-            contentRef.current
-                ?.querySelector<HTMLButtonElement>(
-                    `[data-page-index="${index}"]`,
-                )
-                ?.focus();
+            focusOnPage.current = index;
         }
         onPageChange(index);
     }
 
     return (
-        <Pagination aria-label={label}>
-            <PaginationContent
-                ref={contentRef}
-                className="flex-wrap justify-center"
-            >
-                {pageIndex > 0 && (
+        <Pagination ref={navRef} aria-label={label}>
+            <PaginationContent ref={contentRef}>
+                {hasPrevious && (
                     <PaginationItem>
                         <PaginationButton
                             aria-label="上一頁"
@@ -72,7 +105,6 @@ export function ScorePagination({
                                 isActive={index === pageIndex}
                                 aria-label={`第 ${index + 1} 頁`}
                                 className="size-11 tabular-nums"
-                                data-page-index={index}
                                 onClick={() => onPageChange(index)}
                             >
                                 {index + 1}
@@ -80,7 +112,7 @@ export function ScorePagination({
                         </PaginationItem>
                     );
                 })}
-                {pageIndex < lastPageIndex && (
+                {hasNext && (
                     <PaginationItem>
                         <PaginationButton
                             aria-label="下一頁"

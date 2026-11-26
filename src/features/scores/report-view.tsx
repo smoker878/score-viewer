@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useHydrated, useNavigate } from "@tanstack/react-router";
 import {
+    ArrowLeft,
     BookOpen,
     ChartNoAxesCombined,
     ChevronRight,
@@ -12,17 +13,22 @@ import {
     X,
 } from "lucide-react";
 import { Dialog } from "radix-ui";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useMemo } from "react";
 import { z } from "zod";
 
 import { RequestError } from "#/components/request-error";
 import { Button, buttonVariants } from "#/components/ui/button";
 import { ApiClientError } from "#/lib/api-error";
 
-import type { ReportItem } from "./api";
 import { reportQuery, reportsQuery } from "./api";
 import { FilterOption, toggleOption } from "./filters";
 import { ReportExport } from "./pdf/report-export";
+import { ReportDirectory } from "./report-directory";
+import {
+    type ReportBranch,
+    reportTree,
+    sortedReportBranches,
+} from "./report-tree";
 import { ScoreTable } from "./score-table";
 
 const Charts = lazy(() =>
@@ -34,44 +40,24 @@ export const reportSearch = z.object({
     report: z.number().int().positive().optional().catch(undefined),
     classes: z.array(z.string()).max(5000).optional().catch(undefined),
 });
-type Search = z.infer<typeof reportSearch>;
+export const homeSearch = reportSearch.extend({
+    folder: z.string().min(1).max(250).optional().catch(undefined),
+});
+type Search = z.infer<typeof homeSearch>;
 type View = "/" | "/charts";
-type Branch = {
-    children: Map<string, Branch>;
-    report?: ReportItem;
-    active: boolean;
-};
-
-function reportTree(items: ReportItem[], selected: number | undefined) {
-    const root: Branch = { children: new Map(), active: false };
-    for (const report of items) {
-        let current = root;
-        for (const part of report.title.split("/")) {
-            let next = current.children.get(part);
-            if (!next) {
-                next = { children: new Map(), active: false };
-                current.children.set(part, next);
-            }
-            if (report.id === selected) next.active = true;
-            current = next;
-        }
-        current.report = report;
-    }
-    return root;
-}
 
 function ReportTree({
     node,
     view,
     selected,
 }: {
-    node: Branch;
+    node: ReportBranch;
     view: View;
     selected: number | undefined;
 }) {
     return (
         <ul className="space-y-1">
-            {Array.from(node.children, ([label, child]) => {
+            {sortedReportBranches(node).map(([label, child]) => {
                 const active =
                     child.report?.id === selected && child.report !== undefined;
                 const link = child.report && (
@@ -132,13 +118,21 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
     // Prerendered HTML is shared by all search strings. Apply selection only after hydration.
     const hydrated = useHydrated();
     const list = useQuery({ ...reportsQuery, enabled: hydrated });
+    const showDirectory = view === "/" && (!hydrated || !search.report);
     const selected = hydrated
-        ? (search.report ?? list.data?.[0]?.id)
+        ? (search.report ??
+          (view === "/charts" ? list.data?.[0]?.id : undefined))
         : undefined;
+    const tree = useMemo(
+        () =>
+            hydrated && list.data ? reportTree(list.data, selected) : undefined,
+        [hydrated, list.data, selected],
+    );
     const report = useQuery(reportQuery(selected));
     const missing =
         report.error instanceof ApiClientError && report.error.status === 404;
     const data = missing ? undefined : report.data;
+    const parentFolder = data?.title.split("/").slice(0, -1);
     const reportSchemaKey = data && JSON.stringify([data.id, data.subjects]);
     const rows = data?.rows ?? [];
     const classes = [...new Set(rows.map((row) => row.classroom))].sort(
@@ -177,6 +171,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                 <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
                     <Link
                         to="/"
+                        search={{}}
                         className="flex min-h-11 items-center gap-2.5 rounded-md text-lg font-bold tracking-tight"
                     >
                         <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground">
@@ -260,12 +255,9 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                                 尚未上傳成績單
                                             </p>
                                         )}
-                                        {!!list.data?.length && (
+                                        {tree && tree.children.size > 0 && (
                                             <ReportTree
-                                                node={reportTree(
-                                                    list.data,
-                                                    selected,
-                                                )}
+                                                node={tree}
                                                 view={view}
                                                 selected={selected}
                                             />
@@ -279,7 +271,14 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
             </header>
             <div className="mx-auto max-w-screen-2xl px-4 py-5 sm:px-6">
                 <main className="min-w-0 rounded-xl border bg-card p-4 shadow-xs sm:p-6">
-                    {selected === undefined && (
+                    {showDirectory && (
+                        <ReportDirectory
+                            folder={hydrated ? search.folder : undefined}
+                            tree={tree}
+                            list={list}
+                        />
+                    )}
+                    {!showDirectory && selected === undefined && (
                         <div className="space-y-3 py-10 text-center">
                             <FileSpreadsheet
                                 className="mx-auto size-8 text-muted-foreground"
@@ -319,6 +318,22 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                     )}
                     {data && (
                         <div className="space-y-6">
+                            <Link
+                                to="/"
+                                search={{
+                                    folder:
+                                        parentFolder?.join("/") || undefined,
+                                }}
+                                className={buttonVariants({
+                                    variant: "ghost",
+                                    className: "min-h-11",
+                                })}
+                            >
+                                <ArrowLeft aria-hidden />
+                                {parentFolder?.length
+                                    ? "返回資料夾"
+                                    : "所有成績單"}
+                            </Link>
                             <div className="space-y-2 rounded-xl bg-primary/5 p-4 sm:p-6">
                                 <p className="break-words text-sm text-muted-foreground">
                                     {data.title

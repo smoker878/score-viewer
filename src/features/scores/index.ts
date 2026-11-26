@@ -1,4 +1,4 @@
 export { AdminLayout } from "./admin-layout";
 export { EditReportPage, NewReportPage } from "./report-editor";
 export { ReportManagement } from "./report-management";
-export { ReportView, reportSearch } from "./report-view";
+export { homeSearch, ReportView, reportSearch } from "./report-view";

@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { ReportView, reportSearch } from "#/features/scores";
+import { homeSearch, ReportView } from "#/features/scores";
 
 export const Route = createFileRoute("/")({
-    validateSearch: reportSearch,
+    validateSearch: homeSearch,
     component: Home,
 });
 
