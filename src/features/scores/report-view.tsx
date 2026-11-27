@@ -136,7 +136,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                 <Dialog.Overlay className="fixed inset-0 z-50 bg-black/45 duration-200 data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=open]:animate-in" />
                                 <Dialog.Content
                                     aria-describedby={undefined}
-                                    className="fixed inset-y-0 right-0 z-50 flex w-[calc(100%-3rem)] max-w-xs flex-col border-l bg-background shadow-lg duration-200 data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=open]:animate-in"
+                                    className="fixed inset-y-0 right-0 z-50 flex w-[calc(100%-3rem)] max-w-xs flex-col border-l bg-popover text-popover-foreground shadow-lg duration-200 data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=open]:animate-in"
                                 >
                                     <div className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3">
                                         <Dialog.Title className="font-semibold">

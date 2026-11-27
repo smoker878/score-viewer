@@ -168,7 +168,7 @@ export function ReportExport({
             <Dialog.Portal>
                 <Dialog.Overlay className="fixed inset-0 z-50 bg-black/45" />
                 <Dialog.Content
-                    className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 space-y-5 overflow-auto rounded-xl border bg-background p-5 shadow-lg sm:p-6"
+                    className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 space-y-5 overflow-auto rounded-xl border bg-popover p-5 text-popover-foreground shadow-lg sm:p-6"
                     onPointerDownOutside={(event) => {
                         if (busy) event.preventDefault();
                     }}
