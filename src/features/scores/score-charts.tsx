@@ -1,12 +1,9 @@
 import { barX, defineChart } from "@tanstack/charts";
 import { boxRows, boxX } from "@tanstack/charts/box";
-import { Chart } from "@tanstack/charts/react/tooltip";
 import { ruleX } from "@tanstack/charts/rule";
 import { scaleBand } from "@tanstack/charts/scales/band";
 import { scaleLinear } from "@tanstack/charts/scales/linear";
 import { text } from "@tanstack/charts/text";
-import { tooltip } from "@tanstack/charts/tooltip";
-import { portal } from "@tanstack/charts/tooltip/portal";
 import { useState } from "react";
 
 import { Button } from "#/components/ui/button";
@@ -22,6 +19,12 @@ import { scoreMetrics } from "#/shared/score-subjects";
 
 import type { ScoreEntry } from "./api";
 import { FilterOption, toggleOption } from "./filters";
+import {
+    inspectScoreMark,
+    ScoreChart,
+    scoreChartInteraction,
+    scoreTooltip,
+} from "./score-chart-interaction";
 import { formatScore, scoreBuckets, scoreOf, summarize } from "./view-model";
 
 const fill = "var(--score-chart-fill)";
@@ -86,15 +89,19 @@ function BoxPanel({
     });
     const byCategory = new Map(summaries.map((item) => [item.category, item]));
     const definition = defineChart({
+        ...scoreChartInteraction,
         marks: [
-            boxX(points, {
-                x: "value",
-                y: "label",
-                key: "key",
-                fill,
-                stroke,
-                inset: 4,
-            }),
+            inspectScoreMark(
+                boxX(points, {
+                    x: "value",
+                    y: "label",
+                    key: "key",
+                    fill,
+                    stroke,
+                    inset: 4,
+                }),
+                "box",
+            ),
             text(summaries, {
                 x: "average",
                 y: "category",
@@ -110,15 +117,10 @@ function BoxPanel({
             y: { scale: () => scaleBand<string>().padding(0.35) },
         },
         tooltip: {
-            use: tooltip,
-            portal,
-            placement: ["right", "left", "bottom", "top"],
-            content: (_points, { primaryPoint }) => {
-                const category = primaryPoint?.yValue;
+            ...scoreTooltip,
+            content: ([primaryPoint]) => {
                 const item =
-                    typeof category === "string"
-                        ? byCategory.get(category)
-                        : undefined;
+                    primaryPoint && byCategory.get(primaryPoint.yValue);
                 return { title: item?.category, rows: item?.rows ?? [] };
             },
         },
@@ -126,7 +128,7 @@ function BoxPanel({
     return (
         <div className="min-w-0 rounded-xl border bg-card p-3 shadow-xs sm:p-4">
             <h3 className="mb-2 text-sm font-semibold text-primary">{title}</h3>
-            <Chart
+            <ScoreChart
                 definition={definition}
                 height={Math.max(138, series.length * 34 + 54)}
                 ariaLabel={`${title}箱型圖`}
@@ -173,8 +175,12 @@ function Bars({
     reference?: number;
     unit: string;
 }) {
-    const bars = barX(data, { x: "value", y: "label", fill: stroke });
+    const bars = inspectScoreMark(
+        barX(data, { x: "value", y: "label", fill: stroke }),
+        "bar",
+    );
     const definition = defineChart({
+        ...scoreChartInteraction,
         marks:
             reference === undefined
                 ? [bars]
@@ -195,6 +201,20 @@ function Bars({
             },
             y: { scale: () => scaleBand<string>().padding(0.34) },
         },
+        tooltip: {
+            ...scoreTooltip,
+            content: ([primaryPoint]) => ({
+                title: primaryPoint?.yValue,
+                rows: primaryPoint
+                    ? [
+                          {
+                              label: unit === "人" ? "人數" : "平均",
+                              value: `${formatScore(primaryPoint.xValue)} ${unit}`,
+                          },
+                      ]
+                    : [],
+            }),
+        },
     });
     return (
         <section className="min-w-0 rounded-xl border bg-card p-3 shadow-xs sm:p-4">
@@ -204,7 +224,7 @@ function Bars({
                     參考線：全年級平均 {formatScore(reference)} {unit}
                 </p>
             )}
-            <Chart
+            <ScoreChart
                 definition={definition}
                 height={Math.max(140, data.length * 29 + 52)}
                 ariaLabel={`${title}（${unit}）`}
@@ -289,7 +309,7 @@ export function ScoreCharts({
                         箱型圖
                     </h2>
                     <p className="mt-1 text-sm text-muted-foreground">
-                        比較各科或各班的分數分布。移到圖上或點按可查看數值。
+                        比較各科或各班的分數分布。將游標移到圖上，或展開下方的數值明細。
                     </p>
                     <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
                         <li className="flex items-center gap-2">
