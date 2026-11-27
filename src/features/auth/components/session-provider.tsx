@@ -2,7 +2,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 
-import { authClient, useSession } from "#/lib/auth-client";
+import {
+    authClient,
+    consumeSkippedSessionCheck,
+    useSession,
+} from "#/lib/auth-client";
 import { clearPrivateCache } from "#/lib/private-cache";
 
 function useAuthState() {
@@ -12,6 +16,11 @@ function useAuthState() {
     const [isSigningOut, setIsSigningOut] = useState(false);
     const [signOutError, setSignOutError] = useState<Error | null>(null);
     const userId = state.error ? undefined : state.data?.user.id;
+    const { refetch } = state;
+
+    useEffect(() => {
+        if (consumeSkippedSessionCheck()) void refetch();
+    }, [refetch]);
 
     useEffect(() => {
         const oldUser = previousUser.current;
@@ -19,6 +28,12 @@ function useAuthState() {
         if (oldUser && oldUser !== userId)
             void clearPrivateCache(client, oldUser);
     }, [client, userId]);
+
+    useEffect(() => {
+        return () => {
+            void clearPrivateCache(client);
+        };
+    }, [client]);
 
     async function signOut() {
         if (isSigningOut) return;

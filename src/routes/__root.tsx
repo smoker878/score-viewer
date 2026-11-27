@@ -8,7 +8,6 @@ import {
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 
 import { env } from "#/env";
-import { SessionProvider } from "#/features/auth";
 
 import TanStackQueryDevtools from "../integrations/tanstack-query/devtools";
 import appCss from "../styles.css?url";
@@ -50,7 +49,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
                 <HeadContent />
             </head>
             <body>
-                <SessionProvider>{children}</SessionProvider>
+                {children}
                 {import.meta.env.DEV ? (
                     <TanStackDevtools
                         config={{
