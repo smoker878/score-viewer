@@ -135,7 +135,13 @@ export function ScoreChart<T>({
     definition,
     ariaLabel,
     height,
-}: Pick<ChartProps<T, number, string>, "definition" | "ariaLabel" | "height">) {
+    onHoverCategory,
+}: Pick<
+    ChartProps<T, number, string>,
+    "definition" | "ariaLabel" | "height"
+> & {
+    onHoverCategory?: (category: string | null) => void;
+}) {
     const rendered = useRef<ChartRenderContext<T, number, string>>(null);
     const [crosshair, setCrosshair] = useState<Crosshair | null>(null);
     const onRender = useCallback(
@@ -159,6 +165,10 @@ export function ScoreChart<T>({
     const xBadgeInset = crosshair
         ? `calc(${crosshair.xLabel.length / 2}ch + 0.375rem)`
         : "";
+    const clearPointer = () => {
+        setCrosshair(null);
+        onHoverCategory?.(null);
+    };
 
     return (
         <div
@@ -179,16 +189,18 @@ export function ScoreChart<T>({
                     position.y < plot.y ||
                     position.y > plot.y + plot.height
                 ) {
-                    setCrosshair(null);
+                    clearPointer();
                     return;
                 }
                 const { x, y } = scene.scales;
                 const value = x.invert?.(position.x);
                 if (typeof value !== "number") return;
-                const category = y.domain.find(
+                const label = y.domain.find(
                     (label) =>
                         Math.abs(y.map(label) - position.y) <= y.bandwidth / 2,
                 );
+                const category = typeof label === "string" ? label : undefined;
+                onHoverCategory?.(category ?? null);
                 setCrosshair({
                     x: (position.x / scene.width) * 100,
                     y: (position.y / scene.height) * 100,
@@ -197,11 +209,11 @@ export function ScoreChart<T>({
                     top: (plot.y / scene.height) * 100,
                     bottom: ((plot.y + plot.height) / scene.height) * 100,
                     xLabel: formatScore(value),
-                    yLabel: typeof category === "string" ? category : undefined,
+                    yLabel: category,
                 });
             }}
-            onPointerLeave={() => setCrosshair(null)}
-            onPointerCancel={() => setCrosshair(null)}
+            onPointerLeave={clearPointer}
+            onPointerCancel={clearPointer}
         >
             {chart}
             {crosshair && (

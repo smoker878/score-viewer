@@ -5,7 +5,7 @@ import { ruleX } from "@tanstack/charts/rule";
 import { scaleBand } from "@tanstack/charts/scales/band";
 import { scaleLinear } from "@tanstack/charts/scales/linear";
 import { text } from "@tanstack/charts/text";
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 
 import { Button } from "#/components/ui/button";
 import {
@@ -169,18 +169,20 @@ function BoxPanel({
     );
 }
 
-function Bars({
+const Bars = memo(function Bars({
     title,
     data,
     max,
     reference,
     unit,
+    onHoverCategory,
 }: {
     title: string;
     data: Bar[];
     max?: number;
     reference?: number;
     unit: string;
+    onHoverCategory?: (category: string | null) => void;
 }) {
     const bars = inspectScoreMark(
         barX(data, { x: "value", y: "label", fill: stroke }),
@@ -252,6 +254,11 @@ function Bars({
                     參考線：全年級平均 {formatScore(reference)} {unit}
                 </p>
             )}
+            {onHoverCategory && (
+                <p className="mt-1 text-sm text-muted-foreground">
+                    將游標移到班級橫條，預覽該班的分數分布。
+                </p>
+            )}
             {hasNormalLine && (
                 <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
                     <span
@@ -265,6 +272,7 @@ function Bars({
                 definition={definition}
                 height={Math.max(140, data.length * 29 + 52)}
                 ariaLabel={`${title}（${unit}）`}
+                onHoverCategory={onHoverCategory}
             />
             <details className="text-sm">
                 <summary className="min-h-11 cursor-pointer py-3 text-muted-foreground">
@@ -288,7 +296,7 @@ function Bars({
             </details>
         </section>
     );
-}
+});
 
 export function ScoreCharts({
     rows,
@@ -307,12 +315,26 @@ export function ScoreCharts({
     );
     const [split, setSplit] = useState(false);
     const [focus, setFocus] = useState("0");
-    const byClass = selectedClasses.map((name) => ({
-        label: `${name} 班`,
-        rows: rows.filter((row) => row.classroom === name),
-    }));
+    const [hoveredClass, setHoveredClass] = useState<string | null>(null);
+    const byClass = useMemo(
+        () =>
+            selectedClasses.map((name) => ({
+                label: `${name} 班`,
+                rows: rows.filter((row) => row.classroom === name),
+            })),
+        [rows, selectedClasses],
+    );
     const metric =
         metrics.find(({ index }) => String(index) === focus) ?? metrics[0];
+    const metricIndex = metric.index;
+    const classAverages = useMemo(
+        () =>
+            byClass.map(({ label, rows }) => ({
+                label,
+                value: summarize(rows, metricIndex).average,
+            })),
+        [byClass, metricIndex],
+    );
     const chosen = metrics.filter(({ index }) => selected.includes(index));
     const percentMetrics = chosen.filter(
         ({ max, index }) => index >= 0 && max === 100,
@@ -326,7 +348,10 @@ export function ScoreCharts({
             : selectedClasses.length === 1
               ? `${selectedClasses[0]} 班`
               : "所選班級";
-    const values = rows.map((row) => scoreOf(row, metric.index));
+    const previewClass = byClass.find(({ label }) => label === hoveredClass);
+    const values = (previewClass?.rows ?? rows).map((row) =>
+        scoreOf(row, metricIndex),
+    );
     const isEssay = metric.index >= 0 && metric.label === "作文";
     const standardStep = metric.index === -1 ? 50 : 10;
     const step = Math.max(
@@ -543,17 +568,14 @@ export function ScoreCharts({
                                 title={`${metric.label} · 班級平均`}
                                 max={metric.max}
                                 unit={isEssay ? "級分" : "分"}
-                                data={byClass.map(({ label, rows }) => ({
-                                    label,
-                                    value: summarize(rows, metric.index)
-                                        .average,
-                                }))}
+                                data={classAverages}
                                 reference={
                                     summarize(allRows, metric.index).average
                                 }
+                                onHoverCategory={setHoveredClass}
                             />
                             <Bars
-                                title={`${metric.label} · 分數分布`}
+                                title={`${metric.label} · 分數分布（${previewClass?.label ?? scope}）`}
                                 data={withNormalExpectedCounts(
                                     distribution,
                                     values,
