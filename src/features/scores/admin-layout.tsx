@@ -2,6 +2,7 @@ import { Link, Outlet } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 
 import { RequestError } from "#/components/request-error";
+import { ThemeMenu } from "#/components/theme-menu";
 import { Button, buttonVariants } from "#/components/ui/button";
 import { AuthBoundary, useAuth } from "#/features/auth";
 
@@ -20,16 +21,19 @@ export function AdminLayout() {
                     <ArrowLeft aria-hidden />
                     返回成績查閱
                 </Link>
-                {auth.data && (
-                    <Button
-                        variant="outline"
-                        className="min-h-11"
-                        disabled={auth.isSigningOut}
-                        onClick={() => void auth.signOut()}
-                    >
-                        {auth.isSigningOut ? "登出中…" : "登出"}
-                    </Button>
-                )}
+                <div className="ml-auto flex items-center gap-2">
+                    {auth.data && (
+                        <Button
+                            variant="outline"
+                            className="min-h-11"
+                            disabled={auth.isSigningOut}
+                            onClick={() => void auth.signOut()}
+                        >
+                            {auth.isSigningOut ? "登出中…" : "登出"}
+                        </Button>
+                    )}
+                    <ThemeMenu />
+                </div>
             </div>
             <h1 className="text-2xl font-semibold tracking-tight">
                 成績單後台

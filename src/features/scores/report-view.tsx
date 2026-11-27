@@ -15,6 +15,7 @@ import { lazy, Suspense, useMemo } from "react";
 import { z } from "zod";
 
 import { RequestError } from "#/components/request-error";
+import { ThemeMenu } from "#/components/theme-menu";
 import { Button, buttonVariants } from "#/components/ui/button";
 import { ApiClientError } from "#/lib/api-error";
 
@@ -96,18 +97,19 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
     return (
         <div className="min-h-screen bg-linear-to-b from-primary/8 to-muted/30">
             <header className="border-b bg-background">
-                <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
+                <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center justify-between gap-x-1 gap-y-2 px-4 py-3 sm:gap-x-2 sm:px-6">
                     <Link
                         to="/"
                         search={{}}
-                        className="flex min-h-11 items-center gap-2.5 rounded-md text-lg font-bold tracking-tight"
+                        className="flex min-h-11 items-center gap-2.5 rounded-md text-base font-bold tracking-tight sm:text-lg"
                     >
                         <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground">
                             <BookOpen className="size-5" aria-hidden />
                         </span>
                         Score Viewer
                     </Link>
-                    <div className="ml-auto flex items-center gap-2">
+                    <div className="ml-auto flex items-center gap-1 sm:gap-2">
+                        <ThemeMenu />
                         <Link
                             to="/login"
                             className={buttonVariants({
@@ -115,7 +117,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                 className: "min-h-11",
                             })}
                         >
-                            <Upload aria-hidden />
+                            <Upload className="hidden sm:block" aria-hidden />
                             成績單後台
                         </Link>
                         <Dialog.Root>
@@ -259,22 +261,19 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                     )}
                     {data && (
                         <div className="space-y-6">
-                            <Link
-                                to="/"
-                                search={{
-                                    folder:
-                                        parentFolder?.join("/") || undefined,
-                                }}
-                                className={buttonVariants({
-                                    variant: "ghost",
-                                    className: "min-h-11",
-                                })}
-                            >
-                                <ArrowLeft aria-hidden />
-                                {parentFolder?.length
-                                    ? "返回資料夾"
-                                    : "所有成績單"}
-                            </Link>
+                            {parentFolder?.length === 0 && (
+                                <Link
+                                    to="/"
+                                    search={{}}
+                                    className={buttonVariants({
+                                        variant: "ghost",
+                                        className: "min-h-11",
+                                    })}
+                                >
+                                    <ArrowLeft aria-hidden />
+                                    所有成績單
+                                </Link>
+                            )}
                             <div className="space-y-2 rounded-xl bg-primary/5 p-4 sm:p-6">
                                 <p className="break-words text-sm text-muted-foreground">
                                     {data.title

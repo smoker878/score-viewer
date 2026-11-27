@@ -42,7 +42,7 @@ function ReportColumns({
             ref={scroller}
             className="hidden overflow-x-auto overscroll-x-contain rounded-lg border lg:block"
         >
-            <div className="flex min-h-64 min-w-max divide-x">
+            <div className="flex min-h-[60svh] min-w-max divide-x">
                 {columns.map(({ name, path, node }, index) => (
                     <section
                         key={path}
@@ -195,7 +195,7 @@ export function ReportDirectory({
                 {!!tree?.children.size && (
                     <>
                         <ReportColumns tree={tree} parts={parts} />
-                        <div className="border-y px-2 py-1 lg:hidden">
+                        <div className="min-h-[50svh] border-y px-2 py-1 lg:hidden">
                             <ReportTree
                                 key={folder}
                                 node={tree}

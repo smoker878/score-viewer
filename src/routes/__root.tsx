@@ -44,8 +44,9 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 
 function RootDocument({ children }: { children: React.ReactNode }) {
     return (
-        <html lang="zh-Hant">
+        <html lang="zh-Hant" suppressHydrationWarning>
             <head>
+                <script src="/theme-init.js" />
                 <HeadContent />
             </head>
             <body>
