@@ -138,14 +138,14 @@ export function ScoreTable({
                 onPageChange={table.setPageIndex}
             />
             <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
-                <table className="w-full whitespace-nowrap text-sm">
+                <table className="w-full whitespace-nowrap text-center text-sm">
                     <caption className="sr-only">學生成績明細</caption>
                     <thead className="bg-primary/5 text-muted-foreground">
                         {table.getHeaderGroups().map((group) => (
                             <tr key={group.id}>
                                 <th
                                     scope="col"
-                                    className="px-4 text-right font-medium"
+                                    className="px-4 text-center font-medium"
                                 >
                                     序號
                                 </th>
@@ -157,15 +157,15 @@ export function ScoreTable({
                                             : sort === "desc"
                                               ? ArrowDown
                                               : ArrowUpDown;
-                                    const numeric = ![
-                                        "classroom",
-                                        "name",
-                                    ].includes(header.column.id);
+                                    const columnId = header.column.id;
+                                    const compact =
+                                        columnId === "seat" ||
+                                        columnId === "name";
                                     return (
                                         <th
                                             key={header.id}
                                             scope="col"
-                                            className={`px-1 ${numeric ? "text-right" : "text-left"} ${sort || header.column.id === "total" ? "bg-primary/5 text-primary" : ""}`}
+                                            className={`px-1 text-center ${compact ? "w-px" : ""} ${sort || columnId === "total" ? "bg-primary/5 text-primary" : ""}`}
                                             aria-sort={
                                                 sort === "asc"
                                                     ? "ascending"
@@ -176,6 +176,9 @@ export function ScoreTable({
                                         >
                                             <Button
                                                 variant="ghost"
+                                                size={
+                                                    compact ? "sm" : "default"
+                                                }
                                                 className="min-h-11"
                                                 onClick={header.column.getToggleSortingHandler()}
                                             >
@@ -195,19 +198,19 @@ export function ScoreTable({
                             </tr>
                         ))}
                     </thead>
-                    <tbody>
+                    <tbody className="tabular-nums">
                         {table.getRowModel().rows.map((row, index) => (
                             <tr
                                 key={row.original.id}
                                 className="border-t hover:bg-primary/5"
                             >
-                                <td className="px-4 py-2.5 text-right text-muted-foreground tabular-nums">
+                                <td className="px-4 py-2.5 text-muted-foreground">
                                     {pageIndex * pageSize + index + 1}
                                 </td>
                                 {row.getVisibleCells().map((cell) => (
                                     <td
                                         key={cell.id}
-                                        className={`px-4 py-2.5 ${["classroom", "name"].includes(cell.column.id) ? "text-left" : "text-right tabular-nums"} ${cell.column.id === "total" ? "bg-primary/5 text-primary" : ""}`}
+                                        className={`py-2.5 ${cell.column.id === "seat" || cell.column.id === "name" ? "px-2" : "px-4"} ${cell.column.id === "total" ? "bg-primary/5 text-primary" : ""}`}
                                     >
                                         {flexRender(
                                             cell.column.columnDef.cell,
@@ -223,7 +226,7 @@ export function ScoreTable({
                                     colSpan={
                                         table.getVisibleLeafColumns().length + 1
                                     }
-                                    className="px-4 py-8 text-center text-muted-foreground"
+                                    className="px-4 py-8 text-muted-foreground"
                                 >
                                     {search
                                         ? "沒有符合的學生，請調整搜尋或班級篩選。"
