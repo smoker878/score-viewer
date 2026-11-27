@@ -65,6 +65,8 @@ export function scoreBuckets(values: number[], max: number, step: number) {
             return {
                 label: `${start / 100}–${end / 100}${end < maxCents ? "未滿" : ""}`,
                 value: 0,
+                start: start / 100,
+                end: end / 100,
             };
         },
     );
@@ -79,6 +81,40 @@ export function scoreBuckets(values: number[], max: number, step: number) {
         if (bucket) bucket.value++;
     }
     return buckets;
+}
+
+function normalCdf(z: number) {
+    // Approximate the standard normal tail (Abramowitz and Stegun 26.2.17).
+    const t = 1 / (1 + 0.2316419 * Math.abs(z));
+    const tail =
+        (Math.exp((-z * z) / 2) / Math.sqrt(2 * Math.PI)) *
+        t *
+        (0.31938153 +
+            t *
+                (-0.356563782 +
+                    t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+    return z < 0 ? tail : 1 - tail;
+}
+
+export function withNormalExpectedCounts<
+    T extends { start: number; end: number },
+>(buckets: T[], values: number[]): (T & { expected?: number })[] {
+    if (buckets.length < 2 || values.every((value) => value === values[0])) {
+        return buckets;
+    }
+
+    const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+    const variance =
+        values.reduce((sum, value) => sum + (value - mean) ** 2, 0) /
+        values.length;
+    const deviation = Math.sqrt(variance);
+    return buckets.map((bucket) => ({
+        ...bucket,
+        expected:
+            values.length *
+            (normalCdf((bucket.end - mean) / deviation) -
+                normalCdf((bucket.start - mean) / deviation)),
+    }));
 }
 
 export const formatScore = new Intl.NumberFormat("zh-TW", {

@@ -6,6 +6,7 @@ import {
     scoreOf,
     summarize,
     totalScore,
+    withNormalExpectedCounts,
 } from "./view-model";
 
 const rows = [
@@ -42,6 +43,30 @@ it("bins non-integers and assigns the maximum to the last bin", () => {
     expect(buckets[0].value).toBe(2);
     expect(buckets[1].value).toBe(1);
     expect(buckets.at(-1)?.value).toBe(1);
+});
+
+it("fits expected counts to the actual endpoints, including a shorter final bin", () => {
+    const values = [2, 4];
+    const buckets = withNormalExpectedCounts(
+        scoreBuckets(values, 4.5, 2),
+        values,
+    );
+    expect(buckets[1].expected).toBeCloseTo(1.36538, 5);
+    expect(buckets[2].expected).toBeCloseTo(0.1837, 5);
+});
+
+it("uses half-step boundaries for discrete scores and skips constant scores", () => {
+    const buckets = [
+        { start: -0.5, end: 0.5 },
+        { start: 0.5, end: 1.5 },
+        { start: 1.5, end: 2.5 },
+    ];
+    const fit = withNormalExpectedCounts(buckets, [0, 2]);
+    expect(fit[0].expected).toBeCloseTo(0.48346, 5);
+    expect(fit[1].expected).toBeCloseTo(0.76585, 5);
+    expect(fit[2].expected).toBeCloseTo(fit[0].expected ?? 0, 5);
+    expect(withNormalExpectedCounts(buckets, [0.1, 0.1, 0.1])).toEqual(buckets);
+    expect(withNormalExpectedCounts(buckets, [2])).toEqual(buckets);
 });
 
 it("ranks by total across the grade and within each class with competition ties", () => {

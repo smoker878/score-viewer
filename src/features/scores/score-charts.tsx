@@ -1,5 +1,6 @@
-import { barX, defineChart } from "@tanstack/charts";
+import { barX, defineChart, lineX } from "@tanstack/charts";
 import { boxRows, boxX } from "@tanstack/charts/box";
+import { decorative } from "@tanstack/charts/mark/decorative";
 import { ruleX } from "@tanstack/charts/rule";
 import { scaleBand } from "@tanstack/charts/scales/band";
 import { scaleLinear } from "@tanstack/charts/scales/linear";
@@ -25,14 +26,20 @@ import {
     scoreChartInteraction,
     scoreTooltip,
 } from "./score-chart-interaction";
-import { formatScore, scoreBuckets, scoreOf, summarize } from "./view-model";
+import {
+    formatScore,
+    scoreBuckets,
+    scoreOf,
+    summarize,
+    withNormalExpectedCounts,
+} from "./view-model";
 
 const fill = "var(--score-chart-fill)";
 const stroke = "var(--score-chart-stroke)";
 const referenceColor = "var(--score-chart-reference)";
 const averageColor = "var(--score-chart-average)";
 type Series = { label: string; rows: ScoreEntry[]; index: number };
-type Bar = { label: string; value: number };
+type Bar = { label: string; value: number; expected?: number };
 
 function BoxPanel({
     title,
@@ -179,23 +186,44 @@ function Bars({
         barX(data, { x: "value", y: "label", fill: stroke }),
         "bar",
     );
+    const hasNormalLine = data[0]?.expected !== undefined;
     const definition = defineChart({
         ...scoreChartInteraction,
-        marks:
-            reference === undefined
-                ? [bars]
+        marks: [
+            bars,
+            ...(reference === undefined
+                ? []
                 : [
-                      bars,
                       ruleX([reference], {
                           stroke: referenceColor,
                           strokeWidth: 2,
                       }),
-                  ],
+                  ]),
+            ...(hasNormalLine
+                ? [
+                      decorative(
+                          lineX(data, {
+                              x: "expected",
+                              y: "label",
+                              stroke: averageColor,
+                              strokeWidth: 2,
+                              strokeDasharray: "5 3",
+                          }),
+                      ),
+                  ]
+                : []),
+        ],
         scales: {
             x: {
                 scale: scaleLinear().domain([
                     0,
-                    max ?? Math.max(1, ...data.map((item) => item.value)),
+                    max ??
+                        Math.max(
+                            1,
+                            ...data.map(({ value, expected }) =>
+                                Math.max(value, expected ?? 0),
+                            ),
+                        ),
                 ]),
                 grid: true,
             },
@@ -224,6 +252,15 @@ function Bars({
                     參考線：全年級平均 {formatScore(reference)} {unit}
                 </p>
             )}
+            {hasNormalLine && (
+                <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
+                    <span
+                        aria-hidden="true"
+                        className="w-5 shrink-0 border-t-2 border-dashed border-(--score-chart-average)"
+                    />
+                    常態分布參考（各分數區間的預期人數）
+                </p>
+            )}
             <ScoreChart
                 definition={definition}
                 height={Math.max(140, data.length * 29 + 52)}
@@ -234,11 +271,16 @@ function Bars({
                     查看數值
                 </summary>
                 <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
-                    {data.map(({ label, value }) => (
+                    {data.map(({ label, value, expected }) => (
                         <div key={label} className="contents">
                             <dt>{label}</dt>
                             <dd className="text-right tabular-nums">
                                 {formatScore(value)} {unit}
+                                {expected !== undefined && (
+                                    <span className="ml-2 text-muted-foreground">
+                                        預期 {formatScore(expected)} 人
+                                    </span>
+                                )}
                             </dd>
                         </div>
                     ))}
@@ -298,6 +340,8 @@ export function ScoreCharts({
                   (_, value) => ({
                       label: String(value),
                       value: values.filter((score) => score === value).length,
+                      start: value - 0.5,
+                      end: value + 0.5,
                   }),
               )
             : scoreBuckets(values, metric.max, step);
@@ -510,7 +554,10 @@ export function ScoreCharts({
                             />
                             <Bars
                                 title={`${metric.label} · 分數分布`}
-                                data={distribution}
+                                data={withNormalExpectedCounts(
+                                    distribution,
+                                    values,
+                                )}
                                 unit="人"
                             />
                         </div>
