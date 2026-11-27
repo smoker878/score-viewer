@@ -161,6 +161,56 @@ const boldFontUrl = fileURLToPath(
     new URL("../NotoSansTC-Bold.ttf", import.meta.url),
 );
 
+it("keeps decimal scores and grouped totals on one line within a full A4 table", async () => {
+    const subjects = request.subjects.map((subject, i) =>
+        i === 1 ? { ...subject, max: 20_000 } : subject,
+    );
+    const report = buildPdfReport({
+        ...request,
+        subjects,
+        metricIndexes: scoreMetrics(subjects).map(({ index }) => index),
+        rows: [
+            { ...rows[0], scores: [98.75, 1135.81] },
+            { ...rows[1], scores: [0, 12_345.67] },
+        ],
+    });
+    const { layout } = await renderDocumentWithLayout(
+        createElement(ReportDocument, { report, fontUrl, boldFontUrl }),
+    );
+    const tables = layout.pages.flatMap((page) =>
+        descendants(page.elements)
+            .filter(({ nodeType }) => nodeType === "Table")
+            .map((table) => ({ page, table })),
+    );
+    expect(tables).toHaveLength(1);
+    const [{ page, table }] = tables;
+    expect(table.x + table.width).toBeLessThanOrEqual(
+        page.contentX + page.contentWidth + 0.1,
+    );
+    expect(table.children[0].children).toHaveLength(12);
+
+    const scoreCells = table.children
+        .slice(1)
+        .flatMap(({ children }) =>
+            children.filter((_, index) =>
+                report.columns[index].id.startsWith("metric-"),
+            ),
+        );
+    const scores = scoreCells.map((cell) => {
+        const lines = descendants(cell.children).filter(
+            ({ nodeType }) => nodeType === "TextLine",
+        );
+        expect(lines).toHaveLength(1);
+        expect(lines[0].x + lines[0].width).toBeLessThanOrEqual(
+            cell.x + cell.width + 0.1,
+        );
+        return textOf(lines[0]);
+    });
+    expect(scores).toEqual(
+        expect.arrayContaining(["98.75", "1,234.56", "12,345.67"]),
+    );
+});
+
 it("paginates custom subjects without dropping chart rows or table columns", async () => {
     const subjects = Array.from({ length: 12 }, (_, i) => ({
         label: `實作科目${i + 1}`,

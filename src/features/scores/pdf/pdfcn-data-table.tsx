@@ -26,6 +26,16 @@ function cellLines(value: string, widthPt: number) {
     return lines;
 }
 
+function scoreFontSize(value: string, widthPt: number) {
+    // Round up the advance widths of digits and separators in Noto Sans TC.
+    const widthEm = [...value].reduce((sum, char) => {
+        if (char === "." || char === ",") return sum + 0.24;
+        if (char === "-") return sum + 0.33;
+        return sum + 0.53;
+    }, 0);
+    return Math.min(fontSize, (widthPt - 2 * paddingHorizontal) / widthEm);
+}
+
 // Adapted from pdfcn's Forme DataTable (MIT; see PDFCN-LICENSE.txt).
 // Use Forme's native rows rather than View rows so headers repeat on page breaks.
 export function PdfcnDataTable({
@@ -80,18 +90,35 @@ export function PdfcnDataTable({
                             index % 2 === 1 ? "#f2f2f2" : undefined,
                     }}
                 >
-                    {columns.map(({ id, widthPt }, columnIndex) => (
-                        <Cell key={id} style={cell}>
-                            {cellLines(
-                                row.values[columnIndex],
-                                widthPt ?? remaining,
-                            ).map(({ offset, text: line }) => (
-                                <Text key={offset} style={text}>
-                                    {line}
-                                </Text>
-                            ))}
-                        </Cell>
-                    ))}
+                    {columns.map(({ id, widthPt }, columnIndex) => {
+                        const value = row.values[columnIndex];
+                        const columnWidth = widthPt ?? remaining;
+                        return (
+                            <Cell key={id} style={cell}>
+                                {id.startsWith("metric-") ? (
+                                    <Text
+                                        style={{
+                                            ...text,
+                                            fontSize: scoreFontSize(
+                                                value,
+                                                columnWidth,
+                                            ),
+                                        }}
+                                    >
+                                        {value}
+                                    </Text>
+                                ) : (
+                                    cellLines(value, columnWidth).map(
+                                        ({ offset, text: line }) => (
+                                            <Text key={offset} style={text}>
+                                                {line}
+                                            </Text>
+                                        ),
+                                    )
+                                )}
+                            </Cell>
+                        );
+                    })}
                 </Row>
             ))}
         </Table>
