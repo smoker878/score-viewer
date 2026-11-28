@@ -21,6 +21,7 @@ import { Button, buttonVariants } from "#/components/ui/button";
 import { ApiClientError } from "#/lib/api-error";
 import { isLanguage, useAppTranslation } from "#/lib/i18n";
 import { defaultLanguage } from "#/shared/languages";
+import { reportDisplayName, reportDisplayTitle } from "#/shared/report-titles";
 import { displaySubjects } from "#/shared/subject-translations";
 
 import { reportQuery, reportsQuery } from "./api";
@@ -60,8 +61,10 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
         : undefined;
     const tree = useMemo(
         () =>
-            hydrated && list.data ? reportTree(list.data, selected) : undefined,
-        [hydrated, list.data, selected],
+            hydrated && list.data
+                ? reportTree(list.data, language, selected)
+                : undefined,
+        [hydrated, list.data, language, selected],
     );
     const report = useQuery(reportQuery(selected));
     const missing =
@@ -307,13 +310,10 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                             )}
                             <div className="space-y-2 rounded-xl bg-primary/5 p-4 sm:p-6">
                                 <p className="break-words text-sm text-muted-foreground">
-                                    {data.title
-                                        .split("/")
-                                        .slice(0, -1)
-                                        .join(" / ") || t("reports")}
+                                    {parentFolder?.join(" / ") || t("reports")}
                                 </p>
                                 <h1 className="break-all text-2xl font-semibold tracking-tight sm:text-3xl">
-                                    {data.title.split("/").at(-1)}
+                                    {reportDisplayName(data, language)}
                                 </h1>
                                 <p className="text-sm text-muted-foreground">
                                     {t("classroomCount", {
@@ -361,7 +361,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                 </Link>
                                 <ReportExport
                                     key={reportSchemaKey}
-                                    title={data.title}
+                                    title={reportDisplayTitle(data, language)}
                                     subjects={subjects}
                                     rows={rows}
                                     classes={classes}

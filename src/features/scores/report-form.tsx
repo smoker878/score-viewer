@@ -11,6 +11,13 @@ import { Label } from "#/components/ui/label";
 import { useAuth } from "#/features/auth";
 import { ApiClientError } from "#/lib/api-error";
 import { useAppTranslation } from "#/lib/i18n";
+import { appLanguages, defaultLanguage, languages } from "#/shared/languages";
+import {
+    type ReportTitleTranslations,
+    reportDisplayTitle,
+    reportTitleLanguages,
+    reportTitleLimit,
+} from "#/shared/report-titles";
 import { readScoreCsv } from "#/shared/score-csv";
 import type { ScoreSubject } from "#/shared/score-subjects";
 import { decimalScorePattern, isSubjectMax } from "#/shared/score-subjects";
@@ -26,7 +33,7 @@ import {
 
 const titleSchema = z
     .string()
-    .max(250, "titleTooLong")
+    .max(reportTitleLimit, "titleTooLong")
     .refine(
         (title) => title.split("/").every((segment) => segment.trim()),
         "emptyTitlePart",
@@ -41,7 +48,7 @@ type EditOptions = {
 };
 
 export function ReportForm({ edit }: { edit?: EditOptions }) {
-    const { t } = useAppTranslation();
+    const { t, language } = useAppTranslation();
     const id = useId();
     const titleInput = useRef<HTMLInputElement>(null);
     const maxToFocus = useRef<number | null>(null);
@@ -51,6 +58,7 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
     const [file, setFile] = useState<File | null>(null);
     const [original] = useState(() => ({
         title: edit?.report.title ?? "",
+        titleTranslations: edit?.report.titleTranslations ?? {},
         subjects: edit?.report.subjects ?? [],
     }));
     const [currentFields, setCurrentFields] = useState<MaxField[]>(() =>
@@ -105,8 +113,19 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
     }
 
     const form = useForm({
-        defaultValues: { title: original.title },
-        validators: { onSubmit: z.object({ title: titleSchema }) },
+        defaultValues: {
+            title: original.title,
+            titleTranslations: original.titleTranslations,
+        },
+        validators: {
+            onSubmit: z.object({
+                title: titleSchema,
+                titleTranslations: z.partialRecord(
+                    z.enum(reportTitleLanguages),
+                    z.string().trim().max(reportTitleLimit, "titleTooLong"),
+                ),
+            }),
+        },
         onSubmit: async ({ value }) => {
             setError(null);
             setSaved(null);
@@ -115,6 +134,20 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                 .map((part) => part.trim())
                 .join("/");
             const changedTitle = title === original.title ? undefined : title;
+            const translationUpdates: ReportTitleTranslations = {};
+            for (const locale of reportTitleLanguages) {
+                const translation =
+                    value.titleTranslations[locale]?.trim() ?? "";
+                if (
+                    translation !== (original.titleTranslations[locale] ?? "")
+                ) {
+                    translationUpdates[locale] = translation;
+                }
+            }
+            const titleTranslations = Object.keys(translationUpdates).length
+                ? translationUpdates
+                : undefined;
+            const titleChanges = { title: changedTitle, titleTranslations };
             try {
                 if (edit && (!file || preview)) {
                     const subjects =
@@ -127,7 +160,8 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                     if (
                         !preview &&
                         !maxUpdates.length &&
-                        changedTitle === undefined
+                        changedTitle === undefined &&
+                        titleTranslations === undefined
                     ) {
                         edit.onCancel();
                         return;
@@ -136,13 +170,15 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                         edit.report.id,
                         preview
                             ? {
-                                  title: changedTitle,
+                                  ...titleChanges,
                                   csv: preview.csv,
                                   subjects,
                               }
                             : maxUpdates.length
-                              ? { title: changedTitle, maxUpdates }
-                              : { title },
+                              ? { ...titleChanges, maxUpdates }
+                              : titleTranslations
+                                ? { ...titleChanges, titleTranslations }
+                                : { title },
                     );
                     await edit.onSaved(report);
                     return;
@@ -154,6 +190,7 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                 if (preview) {
                     const report = await saveReport({
                         title: preview.data.title,
+                        titleTranslations: preview.data.titleTranslations,
                         csv: preview.csv,
                         subjects: preview.subjects,
                     });
@@ -190,11 +227,16 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                 if (!subjects) return;
                 const data = edit
                     ? await previewReplacement(edit.report.id, {
-                          title: changedTitle,
+                          ...titleChanges,
                           csv,
                           subjects,
                       })
-                    : await previewReport({ title, csv, subjects });
+                    : await previewReport({
+                          title,
+                          titleTranslations,
+                          csv,
+                          subjects,
+                      });
                 setPreview({ data, csv, subjects });
             } catch (failure) {
                 if (
@@ -235,7 +277,9 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                     aria-live="polite"
                 >
                     <p className="break-all text-sm font-medium">
-                        {t("uploaded", { title: saved.title })}
+                        {t("uploaded", {
+                            title: reportDisplayTitle(saved, language),
+                        })}
                     </p>
                     <Link
                         to="/"
@@ -262,62 +306,157 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                             disabled={pending}
                             className="space-y-4 min-w-0"
                         >
-                            <form.Field name="title">
-                                {(field) => (
-                                    <div className="space-y-2">
-                                        <Label htmlFor={`${id}-title`}>
-                                            {t("reportTitle")}
-                                        </Label>
-                                        <Input
-                                            ref={titleInput}
-                                            id={`${id}-title`}
-                                            className="min-h-11"
-                                            value={field.state.value}
-                                            onBlur={field.handleBlur}
-                                            placeholder={t(
-                                                "reportTitleExample",
-                                            )}
-                                            aria-invalid={
-                                                field.state.meta.errors.length >
-                                                    0 ||
-                                                (error instanceof
-                                                    ApiClientError &&
-                                                    error.details.code ===
-                                                        "DUPLICATE_TITLE")
-                                            }
-                                            aria-describedby={`${id}-title-info`}
-                                            onChange={(event) => {
-                                                field.handleChange(
-                                                    event.target.value,
-                                                );
-                                                setPreview(null);
-                                                setError(null);
-                                                setSaved(null);
-                                            }}
-                                        />
-                                        <p
-                                            id={`${id}-title-info`}
-                                            className="text-sm text-muted-foreground"
-                                        >
-                                            {t("reportTitleHelp")}
-                                        </p>
-                                        {field.state.meta.errors.length > 0 && (
-                                            <p
-                                                className="text-sm text-destructive"
-                                                role="alert"
+                            <table className="w-full table-fixed text-sm">
+                                <caption className="pb-2 text-left font-medium">
+                                    {t("reportTitleTranslations")}
+                                </caption>
+                                <tbody className="[&_td]:py-2 [&_th]:py-2">
+                                    {appLanguages.map((locale) => {
+                                        const required =
+                                            locale === defaultLanguage;
+                                        const inputId = `${id}-title-${locale}`;
+                                        return (
+                                            <tr
+                                                key={locale}
+                                                className="border-t"
                                             >
-                                                {field.state.meta.errors
-                                                    .map(
-                                                        (issue) =>
-                                                            issue &&
-                                                            t(issue.message),
-                                                    )
-                                                    .join("、")}
-                                            </p>
-                                        )}
-                                    </div>
-                                )}
-                            </form.Field>
+                                                <th
+                                                    scope="row"
+                                                    className="w-28 pr-3 text-left align-top font-medium sm:w-36"
+                                                >
+                                                    <Label
+                                                        htmlFor={inputId}
+                                                        className="block pt-2"
+                                                    >
+                                                        <span lang={locale}>
+                                                            {languages[locale]}
+                                                        </span>
+                                                        <span className="mt-1 block text-xs text-muted-foreground">
+                                                            {t(
+                                                                required
+                                                                    ? "reportTitleRequired"
+                                                                    : "reportTitleOptional",
+                                                            )}
+                                                        </span>
+                                                    </Label>
+                                                </th>
+                                                <td>
+                                                    <form.Field
+                                                        name={
+                                                            required
+                                                                ? "title"
+                                                                : `titleTranslations.${locale}`
+                                                        }
+                                                    >
+                                                        {(field) => (
+                                                            <div className="space-y-2">
+                                                                <Input
+                                                                    ref={
+                                                                        required
+                                                                            ? titleInput
+                                                                            : undefined
+                                                                    }
+                                                                    id={inputId}
+                                                                    lang={
+                                                                        locale
+                                                                    }
+                                                                    required={
+                                                                        required
+                                                                    }
+                                                                    className="min-h-11"
+                                                                    value={
+                                                                        field
+                                                                            .state
+                                                                            .value ??
+                                                                        ""
+                                                                    }
+                                                                    onBlur={
+                                                                        field.handleBlur
+                                                                    }
+                                                                    placeholder={
+                                                                        required
+                                                                            ? t(
+                                                                                  "reportTitleExample",
+                                                                              )
+                                                                            : undefined
+                                                                    }
+                                                                    aria-invalid={
+                                                                        field
+                                                                            .state
+                                                                            .meta
+                                                                            .errors
+                                                                            .length >
+                                                                            0 ||
+                                                                        (required &&
+                                                                            error instanceof
+                                                                                ApiClientError &&
+                                                                            error
+                                                                                .details
+                                                                                .code ===
+                                                                                "DUPLICATE_TITLE")
+                                                                    }
+                                                                    aria-describedby={`${inputId}-info`}
+                                                                    onChange={(
+                                                                        event,
+                                                                    ) => {
+                                                                        field.handleChange(
+                                                                            event
+                                                                                .target
+                                                                                .value,
+                                                                        );
+                                                                        setPreview(
+                                                                            null,
+                                                                        );
+                                                                        setError(
+                                                                            null,
+                                                                        );
+                                                                        setSaved(
+                                                                            null,
+                                                                        );
+                                                                    }}
+                                                                />
+                                                                <p
+                                                                    id={`${inputId}-info`}
+                                                                    className="text-sm text-muted-foreground"
+                                                                >
+                                                                    {t(
+                                                                        required
+                                                                            ? "reportTitleHelp"
+                                                                            : "reportTitleTranslationHelp",
+                                                                    )}
+                                                                </p>
+                                                                {field.state
+                                                                    .meta.errors
+                                                                    .length >
+                                                                    0 && (
+                                                                    <p
+                                                                        className="text-sm text-destructive"
+                                                                        role="alert"
+                                                                    >
+                                                                        {field.state.meta.errors
+                                                                            .map(
+                                                                                (
+                                                                                    issue,
+                                                                                ) =>
+                                                                                    issue &&
+                                                                                    t(
+                                                                                        issue.message,
+                                                                                    ),
+                                                                            )
+                                                                            .join(
+                                                                                "、",
+                                                                            )}
+                                                                    </p>
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                    </form.Field>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
                             <div className="space-y-2">
                                 <Label htmlFor={`${id}-file`}>
                                     {t(edit ? "replacementCsv" : "csvFile")}
@@ -446,7 +585,10 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                                     aria-live="polite"
                                 >
                                     <p className="break-all font-semibold">
-                                        {preview.data.title}
+                                        {reportDisplayTitle(
+                                            preview.data,
+                                            language,
+                                        )}
                                     </p>
                                     <p>
                                         {t("classroomCount", {

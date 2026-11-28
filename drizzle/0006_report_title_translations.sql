@@ -1,0 +1,1 @@
+ALTER TABLE `score_report` ADD `title_translations` text DEFAULT '{}' NOT NULL;

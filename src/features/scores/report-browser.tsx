@@ -52,7 +52,9 @@ export function ReportTree({
                 const onPath = label === openPath?.[0];
                 const link = child.report && (
                     <ReportLink {...destination} id={child.report.id}>
-                        <span className="break-all">{label}</span>
+                        <span className="break-all">
+                            {child.report.displayName}
+                        </span>
                     </ReportLink>
                 );
                 return (

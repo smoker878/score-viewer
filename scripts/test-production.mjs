@@ -185,6 +185,7 @@ try {
     assert.deepEqual((await update.json()).data, {
         id,
         title: replacement.title,
+        titleTranslations: {},
     });
     const updated = await request(reportPath);
     assert.equal((await updated.json()).data.rows[0].scores[0], 85);

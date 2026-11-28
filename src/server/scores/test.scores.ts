@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { reportDisplayName, reportDisplayTitle } from "#/shared/report-titles";
+
 import { createTestApp } from "../../../test/create-test-app";
 import { createAdmin } from "../auth/admin";
 import { createAuth } from "../auth/service";
@@ -156,10 +158,72 @@ describe("Grade report API", () => {
         const report = await get(`reports/${id}`);
         expect(report.headers.get("Cache-Control")).toBe("no-store");
         const { data } = await report.json();
+        expect(data.titleTranslations).toEqual({});
         expect(data.subjects).toEqual(subjects);
         expect(data.rows).toHaveLength(2);
         expect(data.rows[0].scores).toEqual([0, 90.5, 80, null, 60, 6]);
         expect((await get("reports/1234")).status).toBe(404);
+    });
+
+    it("previews, saves, updates and clears optional titles without changing the Chinese path", async () => {
+        const cookie = await adminCookie("title_translator");
+        const input = {
+            title: "學年/期中考",
+            titleTranslations: { en: "  Midterm  " },
+            csv,
+            subjects,
+        };
+        const preview = await post("reports/preview", input, cookie);
+        expect(await preview.json()).toMatchObject({
+            data: { title: input.title, titleTranslations: { en: "Midterm" } },
+        });
+        const response = await post("reports", input, cookie);
+        expect(response.status).toBe(201);
+        const { data: report } = await response.json();
+        expect(reportDisplayName(report, "en")).toBe("Midterm");
+        expect(reportDisplayTitle(report, "en")).toBe("學年/Midterm");
+        expect(reportDisplayTitle(report, "zh-Hant")).toBe(input.title);
+        expect(await (await get("reports")).json()).toMatchObject({
+            data: expect.arrayContaining([report]),
+        });
+
+        const path = `reports/${report.id}`;
+        const translated = await write(
+            "PATCH",
+            path,
+            { titleTranslations: { en: "Spring Midterm" } },
+            cookie,
+        );
+        expect(translated.status).toBe(200);
+        expect(await translated.json()).toMatchObject({
+            data: {
+                title: input.title,
+                titleTranslations: { en: "Spring Midterm" },
+            },
+        });
+        const title = "學年/第一次段考";
+        expect((await write("PATCH", path, { title }, cookie)).status).toBe(
+            200,
+        );
+        const replacement = await post(
+            `${path}/preview`,
+            { csv, subjects },
+            cookie,
+        );
+        expect(await replacement.json()).toMatchObject({
+            data: { title, titleTranslations: { en: "Spring Midterm" } },
+        });
+        const cleared = await write(
+            "PATCH",
+            path,
+            { titleTranslations: { en: " " } },
+            cookie,
+        );
+        expect(cleared.status).toBe(200);
+        const { data } = await (await get(path)).json();
+        expect(data.titleTranslations).toEqual({});
+        expect(reportDisplayTitle(data, "en")).toBe(title);
+        expect(data.rows).toHaveLength(2);
     });
 
     it("renames, previews and replaces a report without changing its ID, then deletes only that report", async () => {

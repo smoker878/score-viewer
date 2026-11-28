@@ -4,6 +4,11 @@ import type { Context, MiddlewareHandler } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
 
+import {
+    type ReportTitleTranslations,
+    reportTitleLanguages,
+    reportTitleLimit,
+} from "#/shared/report-titles";
 import { CsvError } from "#/shared/score-csv";
 import type { ScoreSubject } from "#/shared/score-subjects";
 import { isSubjectMax, subjectLabelLimit } from "#/shared/score-subjects";
@@ -19,7 +24,7 @@ import { scoreReport, scoreRow } from "./model";
 const reportParamSchema = z.object({ id: z.coerce.number().int().positive() });
 const titleSchema = z
     .string()
-    .max(250)
+    .max(reportTitleLimit)
     .transform((title) =>
         title
             .split("/")
@@ -30,6 +35,10 @@ const titleSchema = z
         (title) => title.split("/").every(Boolean),
         "標題與每一層名稱都不可空白",
     );
+const titleTranslationsSchema = z.partialRecord(
+    z.enum(reportTitleLanguages),
+    z.string().trim().max(reportTitleLimit),
+);
 const subjectSchema = z.object({
     label: z.string().min(1).max(subjectLabelLimit),
     max: z.number().refine(isSubjectMax, "滿分須為正數，最多兩位小數"),
@@ -44,6 +53,7 @@ const subjectsSchema = subjectListSchema.refine(
 );
 const uploadSchema = z.object({
     title: titleSchema,
+    titleTranslations: titleTranslationsSchema.optional(),
     csv: z.string().min(1),
     subjects: subjectsSchema,
 });
@@ -52,6 +62,7 @@ const updateSchema = z.union([
     replacementSchema.strict(),
     z.strictObject({
         title: titleSchema.optional(),
+        titleTranslations: titleTranslationsSchema.optional(),
         maxUpdates: subjectListSchema.refine(
             (updates) =>
                 new Set(updates.map(({ label }) => label)).size ===
@@ -59,9 +70,28 @@ const updateSchema = z.union([
             "科目名稱不可重複",
         ),
     }),
-    z.strictObject({ title: titleSchema }),
+    z.strictObject({
+        title: titleSchema,
+        titleTranslations: titleTranslationsSchema.optional(),
+    }),
+    z.strictObject({ titleTranslations: titleTranslationsSchema }),
 ]);
-const reportFields = { id: scoreReport.id, title: scoreReport.title };
+const reportFields = {
+    id: scoreReport.id,
+    title: scoreReport.title,
+    titleTranslations: scoreReport.titleTranslations,
+};
+
+function mergeTitleTranslations(
+    current: ReportTitleTranslations,
+    updates?: ReportTitleTranslations,
+) {
+    const translations = { ...current, ...updates };
+    for (const language of reportTitleLanguages) {
+        if (!translations[language]) delete translations[language];
+    }
+    return translations;
+}
 
 function reportNotFound(c: Context<AppEnv>) {
     return fail(c, "找不到這份成績單", 404);
@@ -75,14 +105,14 @@ function duplicateTitle(c: Context<AppEnv>) {
 
 function previewCsv(
     c: Context<AppEnv>,
-    title: string,
+    report: { title: string; titleTranslations: ReportTitleTranslations },
     csv: string,
     subjects: ScoreSubject[],
 ) {
     try {
         const rows = parseScores(csv, subjects);
         return ok(c, {
-            title,
+            ...report,
             classrooms: new Set(rows.map((row) => row.classroom)).size,
             students: rows.length,
             missing: rows.reduce(
@@ -201,9 +231,21 @@ export function createScoreRoutes(db: AppDB, auth: Auth) {
             requireAdmin,
             zValidator("json", uploadSchema, zodValidationHook),
             (c) => {
-                const { csv, subjects, title } = c.req.valid("json");
+                const { csv, subjects, title, titleTranslations } =
+                    c.req.valid("json");
                 if (reportByTitle(title)) return duplicateTitle(c);
-                return previewCsv(c, title, csv, subjects);
+                return previewCsv(
+                    c,
+                    {
+                        title,
+                        titleTranslations: mergeTitleTranslations(
+                            {},
+                            titleTranslations,
+                        ),
+                    },
+                    csv,
+                    subjects,
+                );
             },
         )
         .post(
@@ -213,7 +255,8 @@ export function createScoreRoutes(db: AppDB, auth: Auth) {
             zValidator("json", uploadSchema, zodValidationHook),
             (c) => {
                 const { id: createdBy } = c.get("user");
-                const { title, csv, subjects } = c.req.valid("json");
+                const { title, csv, subjects, titleTranslations } =
+                    c.req.valid("json");
                 try {
                     const rows = parseScores(csv, subjects);
                     const report = db.transaction((tx) => {
@@ -221,6 +264,10 @@ export function createScoreRoutes(db: AppDB, auth: Auth) {
                             .insert(scoreReport)
                             .values({
                                 title,
+                                titleTranslations: mergeTitleTranslations(
+                                    {},
+                                    titleTranslations,
+                                ),
                                 subjects,
                                 createdBy,
                                 createdAt: new Date(),
@@ -251,7 +298,8 @@ export function createScoreRoutes(db: AppDB, auth: Auth) {
             zValidator("json", replacementSchema, zodValidationHook),
             (c) => {
                 const { id } = c.req.valid("param");
-                const { title, csv, subjects } = c.req.valid("json");
+                const { title, csv, subjects, titleTranslations } =
+                    c.req.valid("json");
                 const current = db
                     .select(reportFields)
                     .from(scoreReport)
@@ -264,7 +312,18 @@ export function createScoreRoutes(db: AppDB, auth: Auth) {
                     reportByTitle(title)
                 )
                     return duplicateTitle(c);
-                return previewCsv(c, title ?? current.title, csv, subjects);
+                return previewCsv(
+                    c,
+                    {
+                        title: title ?? current.title,
+                        titleTranslations: mergeTitleTranslations(
+                            current.titleTranslations,
+                            titleTranslations,
+                        ),
+                    },
+                    csv,
+                    subjects,
+                );
             },
         )
         .patch(
@@ -276,7 +335,7 @@ export function createScoreRoutes(db: AppDB, auth: Auth) {
             (c) => {
                 const { id } = c.req.valid("param");
                 const input = c.req.valid("json");
-                const { title } = input;
+                const title = "title" in input ? input.title : undefined;
                 try {
                     const replacement =
                         "csv" in input
@@ -323,9 +382,20 @@ export function createScoreRoutes(db: AppDB, auth: Auth) {
                                     } as const;
                                 subjects = result.subjects;
                             }
-                            if (subjects || title !== undefined) {
+                            const titleTranslations =
+                                input.titleTranslations === undefined
+                                    ? undefined
+                                    : mergeTitleTranslations(
+                                          current.titleTranslations,
+                                          input.titleTranslations,
+                                      );
+                            if (
+                                subjects ||
+                                title !== undefined ||
+                                titleTranslations !== undefined
+                            ) {
                                 tx.update(scoreReport)
-                                    .set({ title, subjects })
+                                    .set({ title, titleTranslations, subjects })
                                     .where(eq(scoreReport.id, id))
                                     .run();
                             }
@@ -337,7 +407,13 @@ export function createScoreRoutes(db: AppDB, auth: Auth) {
                             }
                             return {
                                 status: "saved",
-                                report: { id, title: title ?? current.title },
+                                report: {
+                                    id,
+                                    title: title ?? current.title,
+                                    titleTranslations:
+                                        titleTranslations ??
+                                        current.titleTranslations,
+                                },
                             } as const;
                         },
                         { behavior: "immediate" },

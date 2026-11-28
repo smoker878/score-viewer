@@ -114,7 +114,10 @@ function ReportColumns({
                                                             aria-hidden
                                                         />
                                                         <span className="min-w-0 break-all">
-                                                            {label}
+                                                            {
+                                                                branch.report
+                                                                    .displayName
+                                                            }
                                                         </span>
                                                     </Link>
                                                 </li>

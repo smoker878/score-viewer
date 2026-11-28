@@ -12,10 +12,12 @@ import { useAppTranslation } from "#/lib/i18n";
 
 import type { ReportItem } from "./api";
 import { deleteReport, reportQuery, reportsKey, reportsQuery } from "./api";
+import { reportListTitles } from "./report-tree";
 
 export function ReportManagement() {
-    const { t } = useAppTranslation();
+    const { t, language } = useAppTranslation();
     const list = useQuery(reportsQuery);
+    const titles = reportListTitles(list.data ?? [], language);
     const client = useQueryClient();
     const heading = useRef<HTMLHeadingElement>(null);
     const updated = useLocation({
@@ -101,7 +103,7 @@ export function ReportManagement() {
             )}
             {!!list.data?.length && (
                 <ul className="divide-y rounded-lg border">
-                    {list.data.map((report) => (
+                    {titles.map(({ report, title }) => (
                         <li
                             key={report.id}
                             className="flex flex-col gap-1 p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
@@ -111,7 +113,7 @@ export function ReportManagement() {
                                 search={{ report: report.id }}
                                 className="min-w-0 break-all rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline"
                             >
-                                {report.title}
+                                {title}
                             </Link>
                             <div className="flex shrink-0 gap-2">
                                 <Link
@@ -122,15 +124,16 @@ export function ReportManagement() {
                                         className: "min-h-11",
                                     })}
                                     aria-label={t("editReportNamed", {
-                                        title: report.title,
+                                        title,
                                     })}
                                 >
                                     {t("edit")}
                                 </Link>
                                 <DeleteReportButton
-                                    report={report}
+                                    id={report.id}
+                                    title={title}
                                     onDeleted={(deleted) => {
-                                        setDeletedTitle(deleted.title);
+                                        setDeletedTitle(title);
                                         void removeDeletedReport(deleted);
                                     }}
                                     focusHeading={() =>
@@ -147,11 +150,13 @@ export function ReportManagement() {
 }
 
 function DeleteReportButton({
-    report,
+    id,
+    title,
     onDeleted,
     focusHeading,
 }: {
-    report: ReportItem;
+    id: number;
+    title: string;
     onDeleted: (report: ReportItem) => void;
     focusHeading: () => void;
 }) {
@@ -168,7 +173,7 @@ function DeleteReportButton({
         setPending(true);
         setError(null);
         try {
-            const result = await deleteReport(report.id);
+            const result = await deleteReport(id);
             deleted.current = true;
             setOpen(false);
             onDeleted(result);
@@ -194,7 +199,7 @@ function DeleteReportButton({
                 <Button
                     variant="ghost"
                     className="min-h-11"
-                    aria-label={t("deleteReportNamed", { title: report.title })}
+                    aria-label={t("deleteReportNamed", { title })}
                 >
                     {t("delete")}
                 </Button>
@@ -214,7 +219,7 @@ function DeleteReportButton({
                         {t("confirmDeleteTitle")}
                     </AlertDialog.Title>
                     <AlertDialog.Description className="break-all text-sm text-muted-foreground">
-                        {t("confirmDeleteDescription", { title: report.title })}
+                        {t("confirmDeleteDescription", { title })}
                     </AlertDialog.Description>
                     {error && <RequestError error={error} />}
                     {error instanceof ApiClientError &&
