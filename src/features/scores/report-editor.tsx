@@ -5,6 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { RequestError } from "#/components/request-error";
 import { buttonVariants } from "#/components/ui/button";
 import { ApiClientError } from "#/lib/api-error";
+import { useAppTranslation } from "#/lib/i18n";
 
 import type { ReportItem } from "./api";
 import { reportQuery, reportsKey } from "./api";
@@ -17,6 +18,7 @@ declare module "@tanstack/react-router" {
 }
 
 function BackToManagement() {
+    const { t } = useAppTranslation();
     return (
         <Link
             to="/login"
@@ -26,7 +28,7 @@ function BackToManagement() {
             })}
         >
             <ArrowLeft aria-hidden />
-            返回成績單清單
+            {t("backToReportList")}
         </Link>
     );
 }
@@ -41,6 +43,7 @@ export function NewReportPage() {
 }
 
 export function EditReportPage({ reportId }: { reportId: string }) {
+    const { t } = useAppTranslation();
     const id = Number(reportId);
     const validId =
         Number.isSafeInteger(id) && id > 0 && String(id) === reportId;
@@ -83,10 +86,10 @@ export function EditReportPage({ reportId }: { reportId: string }) {
                 />
             ) : (
                 <section className="space-y-4">
-                    <h2 className="text-xl font-semibold">修改成績單</h2>
+                    <h2 className="text-xl font-semibold">{t("editReport")}</h2>
                     {missing ? (
                         <output className="block text-sm text-muted-foreground">
-                            找不到這份成績單，可能已被刪除。請返回清單查看。
+                            {t("reportNotFound")}
                         </output>
                     ) : detail.isError ? (
                         <RequestError
@@ -96,7 +99,7 @@ export function EditReportPage({ reportId }: { reportId: string }) {
                         />
                     ) : (
                         <output className="block text-sm text-muted-foreground">
-                            正在載入成績單…
+                            {t("loadingReports")}
                         </output>
                     )}
                 </section>

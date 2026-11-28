@@ -8,18 +8,23 @@ import { RequestError, useRetryDelay } from "#/components/request-error";
 import { Button, buttonVariants } from "#/components/ui/button";
 import { useAuth } from "#/features/auth";
 import { ApiClientError } from "#/lib/api-error";
+import { useAppTranslation } from "#/lib/i18n";
 
 import type { ReportItem } from "./api";
 import { deleteReport, reportQuery, reportsKey, reportsQuery } from "./api";
 
 export function ReportManagement() {
+    const { t } = useAppTranslation();
     const list = useQuery(reportsQuery);
     const client = useQueryClient();
     const heading = useRef<HTMLHeadingElement>(null);
     const updated = useLocation({
         select: (location) => location.state.reportUpdated,
     });
-    const [notice, setNotice] = useState("");
+    const [deletedTitle, setDeletedTitle] = useState<string>();
+    const notice = deletedTitle
+        ? t("deletedReport", { title: deletedTitle })
+        : "";
 
     useEffect(() => {
         if (updated) heading.current?.focus();
@@ -47,14 +52,14 @@ export function ReportManagement() {
                     tabIndex={-1}
                     className="text-xl font-semibold"
                 >
-                    已上傳的成績單
+                    {t("uploadedReports")}
                 </h2>
                 <Link
                     to="/login/new"
                     className={buttonVariants({ className: "min-h-11" })}
                 >
                     <Plus aria-hidden />
-                    新增成績單
+                    {t("newReport")}
                 </Link>
             </div>
             <output
@@ -64,11 +69,11 @@ export function ReportManagement() {
                         : "sr-only"
                 }
             >
-                {notice || (updated ? "成績單已更新。" : "")}
+                {notice || (updated ? t("reportUpdated") : "")}
             </output>
             {list.isPending && (
                 <output className="block text-sm text-muted-foreground">
-                    正在載入成績單…
+                    {t("loadingReports")}
                 </output>
             )}
             {list.isError && (
@@ -80,7 +85,7 @@ export function ReportManagement() {
             )}
             {list.isSuccess && list.data.length === 0 && (
                 <p className="rounded-lg bg-muted/50 p-4 text-sm text-muted-foreground">
-                    還沒有成績單。點「新增成績單」即可上傳第一份 CSV。
+                    {t("noManageableReports")}
                 </p>
             )}
             {!!list.data?.length && (
@@ -105,14 +110,16 @@ export function ReportManagement() {
                                         variant: "outline",
                                         className: "min-h-11",
                                     })}
-                                    aria-label={`修改 ${report.title}`}
+                                    aria-label={t("editReportNamed", {
+                                        title: report.title,
+                                    })}
                                 >
-                                    修改
+                                    {t("edit")}
                                 </Link>
                                 <DeleteReportButton
                                     report={report}
                                     onDeleted={(deleted) => {
-                                        setNotice(`已刪除：${deleted.title}`);
+                                        setDeletedTitle(deleted.title);
                                         void removeDeletedReport(deleted);
                                     }}
                                     focusHeading={() =>
@@ -137,6 +144,7 @@ function DeleteReportButton({
     onDeleted: (report: ReportItem) => void;
     focusHeading: () => void;
 }) {
+    const { t } = useAppTranslation();
     const auth = useAuth();
     const [open, setOpen] = useState(false);
     const [pending, setPending] = useState(false);
@@ -157,7 +165,7 @@ function DeleteReportButton({
             setError(
                 failure instanceof Error
                     ? failure
-                    : new Error("刪除失敗，請重試"),
+                    : new Error(t("deleteFailed")),
             );
         } finally {
             setPending(false);
@@ -175,9 +183,9 @@ function DeleteReportButton({
                 <Button
                     variant="ghost"
                     className="min-h-11"
-                    aria-label={`刪除 ${report.title}`}
+                    aria-label={t("deleteReportNamed", { title: report.title })}
                 >
-                    刪除
+                    {t("delete")}
                 </Button>
             </AlertDialog.Trigger>
             <AlertDialog.Portal>
@@ -192,10 +200,10 @@ function DeleteReportButton({
                     }}
                 >
                     <AlertDialog.Title className="text-lg font-semibold">
-                        永久刪除成績單？
+                        {t("confirmDeleteTitle")}
                     </AlertDialog.Title>
                     <AlertDialog.Description className="break-all text-sm text-muted-foreground">
-                        「{report.title}」及其所有學生明細都會被刪除，無法復原。
+                        {t("confirmDeleteDescription", { title: report.title })}
                     </AlertDialog.Description>
                     {error && <RequestError error={error} />}
                     {error instanceof ApiClientError &&
@@ -205,7 +213,7 @@ function DeleteReportButton({
                                 className="min-h-11"
                                 onClick={() => void auth.refetch()}
                             >
-                                重新確認登入
+                                {t("refreshSession")}
                             </Button>
                         )}
                     <div className="flex flex-wrap justify-end gap-2">
@@ -215,7 +223,7 @@ function DeleteReportButton({
                                 className="min-h-11"
                                 disabled={pending}
                             >
-                                取消
+                                {t("cancel")}
                             </Button>
                         </AlertDialog.Cancel>
                         <Button
@@ -225,10 +233,10 @@ function DeleteReportButton({
                             onClick={() => void confirmDelete()}
                         >
                             {pending
-                                ? "刪除中…"
+                                ? t("deleting")
                                 : cooldown > 0
-                                  ? `${cooldown} 秒後可重試`
-                                  : "永久刪除"}
+                                  ? t("retryIn", { count: cooldown })
+                                  : t("deletePermanently")}
                         </Button>
                     </div>
                 </AlertDialog.Content>

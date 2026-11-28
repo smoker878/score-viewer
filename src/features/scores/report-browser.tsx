@@ -5,6 +5,7 @@ import { type ReactNode, useRef, useState } from "react";
 
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
+import { useAppTranslation } from "#/lib/i18n";
 
 import {
     type ReportBranch,
@@ -105,6 +106,7 @@ export function SearchableReports({
     searchClassName?: string;
     children: ReactNode;
 }) {
+    const { t } = useAppTranslation();
     const [value, setValue] = useState("");
     const input = useRef<HTMLInputElement>(null);
     const query = value.trim().toLowerCase();
@@ -119,8 +121,8 @@ export function SearchableReports({
                         type="search"
                         value={value}
                         onChange={(event) => setValue(event.target.value)}
-                        placeholder="搜尋成績單"
-                        aria-label="搜尋成績單"
+                        placeholder={t("searchReports")}
+                        aria-label={t("searchReports")}
                         className="min-h-11 [&::-webkit-search-cancel-button]:hidden"
                     />
                     {value && (
@@ -129,7 +131,7 @@ export function SearchableReports({
                             variant="ghost"
                             size="icon-lg"
                             className="size-11 shrink-0"
-                            aria-label="清空搜尋"
+                            aria-label={t("clearSearch")}
                             onClick={() => {
                                 setValue("");
                                 input.current?.focus();
@@ -151,8 +153,8 @@ export function SearchableReports({
             >
                 {results &&
                     (results.length
-                        ? `找到 ${results.length} 份成績單`
-                        : "找不到符合的成績單，請試試其他關鍵字。")}
+                        ? t("matchingReports", { count: results.length })
+                        : t("noMatchingReports"))}
             </output>
             {!!results?.length && (
                 <ul className="space-y-1">
@@ -164,7 +166,7 @@ export function SearchableReports({
                                         {name}
                                     </span>
                                     <span className="block break-all text-xs text-muted-foreground">
-                                        {path.join(" / ") || "根目錄"}
+                                        {path.join(" / ") || t("rootFolder")}
                                     </span>
                                 </span>
                             </ReportLink>

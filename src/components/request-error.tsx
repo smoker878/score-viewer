@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { ApiClientError } from "#/lib/api-error";
+import { useAppTranslation } from "#/lib/i18n";
 
 import { Button } from "./ui/button";
 
@@ -32,16 +33,24 @@ export function RequestError({
     onRetry?: () => void;
     busy?: boolean;
 }) {
+    const { t } = useAppTranslation();
     const seconds = useRetryDelay(error);
+    const status = error instanceof ApiClientError ? error.status : undefined;
+    const message =
+        status === 401
+            ? t("signInRequired")
+            : status === 429
+              ? t("tooManyRequests")
+              : error.message;
     return (
         <div
             className="space-y-3 rounded-md border border-destructive/40 p-4"
             role="alert"
         >
-            <p className="text-sm text-destructive">{error.message}</p>
+            <p className="text-sm text-destructive">{message}</p>
             {error instanceof ApiClientError && error.details.requestId ? (
                 <p className="break-all text-sm text-muted-foreground">
-                    問題編號：{error.details.requestId}
+                    {t("requestId", { id: error.details.requestId })}
                 </p>
             ) : null}
             {onRetry ? (
@@ -53,10 +62,10 @@ export function RequestError({
                     onClick={onRetry}
                 >
                     {seconds > 0
-                        ? `${seconds} 秒後可重試`
+                        ? t("retryIn", { count: seconds })
                         : busy
-                          ? "處理中…"
-                          : "重試"}
+                          ? t("working")
+                          : t("retry")}
                 </Button>
             ) : null}
         </div>

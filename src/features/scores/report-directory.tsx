@@ -4,6 +4,7 @@ import { ChevronRight, FileSpreadsheet, Folder } from "lucide-react";
 import { Fragment, useEffect, useRef } from "react";
 
 import { RequestError } from "#/components/request-error";
+import { useAppTranslation } from "#/lib/i18n";
 
 import type { ReportItem } from "./api";
 import { ReportTree, SearchableReports } from "./report-browser";
@@ -19,8 +20,9 @@ function ReportColumns({
     tree: ReportBranch;
     parts: string[];
 }) {
+    const { t } = useAppTranslation();
     const scroller = useRef<HTMLDivElement>(null);
-    const columns = [{ name: "根目錄", path: "", node: tree }];
+    const columns = [{ name: t("rootFolder"), path: "", node: tree }];
     for (const part of parts) {
         const parent = columns[columns.length - 1];
         const node = parent.node.children.get(part);
@@ -84,7 +86,9 @@ function ReportColumns({
                                                         />
                                                         <span className="min-w-0 flex-1 break-all">
                                                             <span className="sr-only">
-                                                                資料夾：
+                                                                {t(
+                                                                    "folderPrefix",
+                                                                )}
                                                             </span>
                                                             {label}
                                                         </span>
@@ -136,6 +140,7 @@ export function ReportDirectory({
     tree?: ReportBranch;
     list: UseQueryResult<ReportItem[]>;
 }) {
+    const { t } = useAppTranslation();
     const parts = folder?.split("/") ?? [];
     const current = parts.reduce(
         (node, part) => node?.children.get(part),
@@ -151,7 +156,7 @@ export function ReportDirectory({
                 id="report-directory-heading"
                 className="px-4 text-2xl font-semibold tracking-tight sm:px-6 sm:text-3xl lg:px-0"
             >
-                所有成績單
+                {t("allReports")}
             </h1>
             <SearchableReports
                 tree={tree}
@@ -163,7 +168,7 @@ export function ReportDirectory({
                         aria-live="polite"
                         className="px-4 text-sm text-muted-foreground lg:px-0"
                     >
-                        正在載入成績單…
+                        {t("loadingReports")}
                     </p>
                 )}
                 {list.isError && (
@@ -177,19 +182,19 @@ export function ReportDirectory({
                 )}
                 {tree && folder && !current?.children.size && (
                     <p className="px-4 py-2 text-sm text-muted-foreground lg:px-0">
-                        找不到這個資料夾。
+                        {t("folderNotFound")}{" "}
                         <Link
                             to="/"
                             search={{}}
                             className="underline underline-offset-4"
                         >
-                            返回根目錄
+                            {t("backToRoot")}
                         </Link>
                     </p>
                 )}
                 {tree && !tree.children.size && (
                     <p className="px-4 text-sm text-muted-foreground lg:px-0">
-                        尚未上傳成績單
+                        {t("noReports")}
                     </p>
                 )}
                 {!!tree?.children.size && (

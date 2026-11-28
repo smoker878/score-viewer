@@ -7,11 +7,13 @@ import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 import { toApiError } from "#/lib/api-error";
 import { authClient } from "#/lib/auth-client";
+import { useAppTranslation } from "#/lib/i18n";
 
 import { signInSchema } from "../schema";
 import { useAuth } from "./session-provider";
 
 export function SignInForm() {
+    const { t } = useAppTranslation();
     const id = useId();
     const auth = useAuth();
     const [error, setError] = useState<Error | null>(null);
@@ -36,25 +38,21 @@ export function SignInForm() {
                 });
                 if (result.error) {
                     if (result.error.status !== 429)
-                        setError(
-                            new Error("無法登入，請確認帳號密碼或稍後重試"),
-                        );
+                        setError(new Error(t("signInFailed")));
                     return;
                 }
                 await auth.refetch();
             } catch {
-                setError(
-                    new Error("無法連線，請檢查網路後重試；輸入內容已保留"),
-                );
+                setError(new Error(t("signInConnectionFailed")));
             }
         },
     });
     return (
         <section className="mx-auto w-full max-w-md space-y-6">
             <div className="space-y-2">
-                <h1 className="text-2xl font-semibold">管理員登入</h1>
+                <h1 className="text-2xl font-semibold">{t("adminSignIn")}</h1>
                 <p className="text-sm text-muted-foreground">
-                    請使用由維運人員建立的帳號；目前不開放公開註冊。
+                    {t("signInInstructions")}
                 </p>
             </div>
             <form
@@ -70,7 +68,7 @@ export function SignInForm() {
                         {(field) => (
                             <div className="space-y-2">
                                 <Label htmlFor={`${id}-${name}`}>
-                                    {name === "username" ? "帳號" : "密碼"}
+                                    {t(name)}
                                 </Label>
                                 <Input
                                     id={`${id}-${name}`}
@@ -117,10 +115,10 @@ export function SignInForm() {
                             disabled={pending || cooldown > 0}
                         >
                             {pending
-                                ? "登入中…"
+                                ? t("signingIn")
                                 : cooldown > 0
-                                  ? `${cooldown} 秒後可重試`
-                                  : "登入"}
+                                  ? t("retryIn", { count: cooldown })
+                                  : t("signIn")}
                         </Button>
                     )}
                 </form.Subscribe>

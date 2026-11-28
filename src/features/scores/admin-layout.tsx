@@ -1,12 +1,15 @@
 import { Link, Outlet } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 
+import { LanguageMenu } from "#/components/language-menu";
 import { RequestError } from "#/components/request-error";
 import { ThemeMenu } from "#/components/theme-menu";
 import { Button, buttonVariants } from "#/components/ui/button";
 import { AuthBoundary, useAuth } from "#/features/auth";
+import { useAppTranslation } from "#/lib/i18n";
 
 export function AdminLayout() {
+    const { t } = useAppTranslation();
     const auth = useAuth();
     return (
         <main className="mx-auto max-w-3xl space-y-5 p-4 sm:p-8">
@@ -19,7 +22,7 @@ export function AdminLayout() {
                     })}
                 >
                     <ArrowLeft aria-hidden />
-                    返回成績查閱
+                    {t("backToScores")}
                 </Link>
                 <div className="ml-auto flex items-center gap-2">
                     {auth.data && (
@@ -29,14 +32,15 @@ export function AdminLayout() {
                             disabled={auth.isSigningOut}
                             onClick={() => void auth.signOut()}
                         >
-                            {auth.isSigningOut ? "登出中…" : "登出"}
+                            {t(auth.isSigningOut ? "signingOut" : "signOut")}
                         </Button>
                     )}
+                    <LanguageMenu />
                     <ThemeMenu />
                 </div>
             </div>
             <h1 className="text-2xl font-semibold tracking-tight">
-                成績單後台
+                {t("administration")}
             </h1>
             {auth.signOutError && <RequestError error={auth.signOutError} />}
             <div className="rounded-xl border bg-card p-4 sm:p-6">
@@ -47,7 +51,7 @@ export function AdminLayout() {
                         </div>
                     ) : (
                         <p role="alert" className="text-sm text-destructive">
-                            這個帳號沒有管理員權限，請登出並改用管理員帳號。
+                            {t("adminRequired")}
                         </p>
                     )}
                 </AuthBoundary>

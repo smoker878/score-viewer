@@ -7,6 +7,7 @@ import {
     PaginationContent,
     PaginationItem,
 } from "#/components/ui/pagination";
+import { useAppTranslation } from "#/lib/i18n";
 
 const maxVisiblePages = 10;
 
@@ -21,6 +22,7 @@ export function ScorePagination({
     pageCount: number;
     onPageChange: (pageIndex: number) => void;
 }) {
+    const { t } = useAppTranslation();
     const navRef = useRef<HTMLElement>(null);
     const contentRef = useRef<HTMLUListElement>(null);
     const focusOnPage = useRef<number | null>(null);
@@ -89,7 +91,7 @@ export function ScorePagination({
                 {hasPrevious && (
                     <PaginationItem>
                         <PaginationButton
-                            aria-label="上一頁"
+                            aria-label={t("previousPage")}
                             className="size-11"
                             onClick={() => changePageFromArrow(pageIndex - 1)}
                         >
@@ -103,7 +105,9 @@ export function ScorePagination({
                         <PaginationItem key={index}>
                             <PaginationButton
                                 isActive={index === pageIndex}
-                                aria-label={`第 ${index + 1} 頁`}
+                                aria-label={t("pageNumber", {
+                                    page: index + 1,
+                                })}
                                 className="size-11 tabular-nums"
                                 onClick={() => onPageChange(index)}
                             >
@@ -115,7 +119,7 @@ export function ScorePagination({
                 {hasNext && (
                     <PaginationItem>
                         <PaginationButton
-                            aria-label="下一頁"
+                            aria-label={t("nextPage")}
                             className="size-11"
                             onClick={() => changePageFromArrow(pageIndex + 1)}
                         >

@@ -4,8 +4,9 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "#/components/ui/button";
 import { Label } from "#/components/ui/label";
+import { useAppTranslation } from "#/lib/i18n";
 import type { ScoreSubject } from "#/shared/score-subjects";
-import { scoreMetrics } from "#/shared/score-subjects";
+import { reportColumnLabel, scoreMetrics } from "#/shared/score-subjects";
 
 import type { ScoreEntry } from "../api";
 import { FilterOption, toggleOption } from "../filters";
@@ -41,6 +42,7 @@ export function ReportExport({
     classes: string[];
     subjects: ScoreSubject[];
 }) {
+    const { t } = useAppTranslation();
     const id = useId();
     const metrics = scoreMetrics(subjects);
     const rankColumns = pdfRankColumns(subjects);
@@ -69,11 +71,11 @@ export function ReportExport({
             : rows.filter((row) => row.classroom === selectedClass).length;
     const problem =
         kind === "class" && !selectedClass
-            ? "請先選擇班級。"
+            ? t("selectClassFirst")
             : !count
-              ? "這個範圍沒有可匯出的成績。"
+              ? t("noScoresToExport")
               : !metrics.some(({ index }) => metricIndexes.includes(index))
-                ? "請至少勾選一個科目或總成績。"
+                ? t("selectMetric")
                 : undefined;
 
     useEffect(
@@ -94,8 +96,8 @@ export function ReportExport({
         try {
             preview.opener = null;
             preview.document.documentElement.lang = "zh-Hant";
-            preview.document.title = "正在產生 PDF…";
-            preview.document.body.textContent = "正在產生 PDF…";
+            preview.document.title = t("generatingPdf");
+            preview.document.body.textContent = t("generatingPdf");
             setStatus("running");
             const worker = new Worker(
                 new URL("./report.worker.ts", import.meta.url),
@@ -162,7 +164,7 @@ export function ReportExport({
         >
             <Dialog.Trigger asChild>
                 <Button type="button" variant="outline" className="min-h-11">
-                    <FileDown aria-hidden /> 匯出 PDF
+                    <FileDown aria-hidden /> {t("exportPdf")}
                 </Button>
             </Dialog.Trigger>
             <Dialog.Portal>
@@ -175,11 +177,10 @@ export function ReportExport({
                 >
                     <div className="space-y-1">
                         <Dialog.Title className="text-lg font-semibold">
-                            匯出 PDF 成績單
+                            {t("exportPdfTitle")}
                         </Dialog.Title>
                         <Dialog.Description className="text-sm text-muted-foreground">
-                            PDF
-                            包含所選範圍的箱型圖與完整成績表，不受畫面搜尋或分頁影響。產生後會在新分頁開啟。
+                            {t("pdfInstructions")}
                         </Dialog.Description>
                     </div>
                     <form
@@ -194,7 +195,7 @@ export function ReportExport({
                     >
                         <fieldset disabled={busy} className="space-y-2">
                             <legend className="text-sm font-semibold">
-                                匯出範圍
+                                {t("pdfScope")}
                             </legend>
                             <div className="flex flex-wrap gap-2">
                                 {(["grade", "class"] as const).map((value) => (
@@ -210,14 +211,18 @@ export function ReportExport({
                                             checked={kind === value}
                                             onChange={() => setKind(value)}
                                         />
-                                        {value === "grade" ? "全年級" : "班級"}
+                                        {t(
+                                            value === "grade"
+                                                ? "wholeGrade"
+                                                : "classroom",
+                                        )}
                                     </Label>
                                 ))}
                             </div>
                             {kind === "class" && (
                                 <div className="space-y-2">
                                     <Label htmlFor={`${id}-class`}>
-                                        選擇班級
+                                        {t("chooseClass")}
                                     </Label>
                                     <select
                                         id={`${id}-class`}
@@ -228,7 +233,9 @@ export function ReportExport({
                                         }
                                         required
                                     >
-                                        <option value="">請選擇班級</option>
+                                        <option value="">
+                                            {t("selectClass")}
+                                        </option>
                                         {classes.map((name) => (
                                             <option key={name} value={name}>
                                                 {name}
@@ -240,7 +247,7 @@ export function ReportExport({
                         </fieldset>
                         <fieldset disabled={busy} className="space-y-2">
                             <legend className="text-sm font-semibold">
-                                匯出項目
+                                {t("pdfFields")}
                             </legend>
                             <div className="flex flex-wrap gap-2">
                                 {metrics.map(({ index, label }) => (
@@ -258,10 +265,15 @@ export function ReportExport({
                                             setStatus("idle");
                                         }}
                                     >
-                                        {label}
+                                        {index === -1
+                                            ? reportColumnLabel(
+                                                  subjects,
+                                                  t("totalScore"),
+                                              )
+                                            : label}
                                     </FilterOption>
                                 ))}
-                                {rankColumns.map(({ key, label }) => (
+                                {rankColumns.map(({ key }) => (
                                     <FilterOption
                                         key={key}
                                         checked={ranks.includes(key)}
@@ -276,14 +288,14 @@ export function ReportExport({
                                             setStatus("idle");
                                         }}
                                     >
-                                        {label}
+                                        {reportColumnLabel(subjects, t(key))}
                                     </FilterOption>
                                 ))}
                             </div>
                         </fieldset>
                         <fieldset disabled={busy} className="space-y-2">
                             <legend className="text-sm font-semibold">
-                                排序
+                                {t("sort")}
                             </legend>
                             <div className="flex flex-wrap gap-2">
                                 {(["seat", "total"] as const).map((value) => (
@@ -299,20 +311,22 @@ export function ReportExport({
                                             checked={sort === value}
                                             onChange={() => setSort(value)}
                                         />
-                                        {value === "seat"
-                                            ? "座號由小到大"
-                                            : "總成績由高到低"}
+                                        {t(
+                                            value === "seat"
+                                                ? "sortBySeat"
+                                                : "sortByScore",
+                                        )}
                                     </Label>
                                 ))}
                             </div>
                         </fieldset>
                         <output className="block text-sm text-muted-foreground">
                             {busy
-                                ? "正在產生 PDF，資料較多時可能需要一些時間…"
+                                ? t("pdfInProgress")
                                 : status === "done"
-                                  ? "已在新分頁開啟 PDF。"
+                                  ? t("pdfOpened")
                                   : (problem ??
-                                    `將匯出 ${count.toLocaleString("zh-TW")} 位學生的成績。`)}
+                                    t("pdfStudentCount", { count }))}
                         </output>
                         {(status === "failed" ||
                             status === "blocked" ||
@@ -322,10 +336,10 @@ export function ReportExport({
                                 className="text-sm text-destructive"
                             >
                                 {status === "blocked"
-                                    ? "瀏覽器封鎖了新分頁，請允許本站開啟彈出式視窗後再試一次。"
+                                    ? t("pdfBlocked")
                                     : status === "closed"
-                                      ? "預覽分頁已關閉，請重新產生 PDF。"
-                                      : "無法產生 PDF，請再試一次。"}
+                                      ? t("pdfTabClosed")
+                                      : t("pdfFailed")}
                             </p>
                         )}
                         <div className="flex flex-wrap justify-end gap-2">
@@ -335,7 +349,7 @@ export function ReportExport({
                                     variant="outline"
                                     className="min-h-11"
                                 >
-                                    {busy ? "取消產生" : "關閉"}
+                                    {t(busy ? "cancelPdf" : "close")}
                                 </Button>
                             </Dialog.Close>
                             <Button
@@ -343,7 +357,7 @@ export function ReportExport({
                                 disabled={busy || !!problem}
                                 className="min-h-11"
                             >
-                                {busy ? "產生中…" : "產生PDF"}
+                                {t(busy ? "generatingPdf" : "generatePdf")}
                             </Button>
                         </div>
                     </form>

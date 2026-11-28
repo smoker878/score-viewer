@@ -15,8 +15,9 @@ import {
     SelectTrigger,
     SelectValue,
 } from "#/components/ui/select";
+import { useAppTranslation } from "#/lib/i18n";
 import type { ScoreSubject } from "#/shared/score-subjects";
-import { scoreMetrics } from "#/shared/score-subjects";
+import { reportColumnLabel, scoreMetrics } from "#/shared/score-subjects";
 
 import type { ScoreEntry } from "./api";
 import { FilterOption, toggleOption } from "./filters";
@@ -50,6 +51,7 @@ function BoxPanel({
     max: number;
     series: Series[];
 }) {
+    const { t } = useAppTranslation();
     const stats = new Map<
         string,
         { lowest: number; highest: number; average: number }
@@ -81,15 +83,18 @@ function BoxPanel({
                 category: item.category,
                 average: values.average,
                 rows: [
-                    { label: "最高", value: formatScore(values.highest) },
-                    { label: "最低", value: formatScore(values.lowest) },
-                    { label: "平均", value: formatScore(values.average) },
-                    { label: "中位數", value: formatScore(item.median) },
+                    { label: t("highest"), value: formatScore(values.highest) },
+                    { label: t("lowest"), value: formatScore(values.lowest) },
+                    { label: t("average"), value: formatScore(values.average) },
+                    { label: t("median"), value: formatScore(item.median) },
                     {
-                        label: "中間 50%",
+                        label: t("middleHalf"),
                         value: `${formatScore(item.q1)}–${formatScore(item.q3)}`,
                     },
-                    { label: "人數", value: `${item.count} 人` },
+                    {
+                        label: t("headcount"),
+                        value: t("studentCount", { count: item.count }),
+                    },
                 ],
             },
         ];
@@ -138,11 +143,11 @@ function BoxPanel({
             <ScoreChart
                 definition={definition}
                 height={Math.max(138, series.length * 34 + 54)}
-                ariaLabel={`${title}箱型圖`}
+                ariaLabel={t("boxPlotFor", { title })}
             />
             <details className="text-sm">
                 <summary className="min-h-11 cursor-pointer py-3 text-muted-foreground">
-                    查看箱型圖數值
+                    {t("boxPlotDetails")}
                 </summary>
                 <ul className="space-y-2 py-2">
                     {summaries.map((item) => (
@@ -181,9 +186,11 @@ const Bars = memo(function Bars({
     data: Bar[];
     max?: number;
     reference?: number;
-    unit: string;
+    unit: "peopleUnit" | "pointsUnit" | "gradeUnit";
     onHoverCategory?: (category: string | null) => void;
 }) {
+    const { t } = useAppTranslation();
+    const unitLabel = t(unit);
     const bars = inspectScoreMark(
         barX(data, { x: "value", y: "label", fill: stroke }),
         "bar",
@@ -238,8 +245,12 @@ const Bars = memo(function Bars({
                 rows: primaryPoint
                     ? [
                           {
-                              label: unit === "人" ? "人數" : "平均",
-                              value: `${formatScore(primaryPoint.xValue)} ${unit}`,
+                              label: t(
+                                  unit === "peopleUnit"
+                                      ? "headcount"
+                                      : "average",
+                              ),
+                              value: `${formatScore(primaryPoint.xValue)} ${unitLabel}`,
                           },
                       ]
                     : [],
@@ -251,12 +262,15 @@ const Bars = memo(function Bars({
             <h3 className="text-sm font-semibold text-primary">{title}</h3>
             {reference !== undefined && (
                 <p className="mt-1 text-sm text-muted-foreground">
-                    參考線：全年級平均 {formatScore(reference)} {unit}
+                    {t("averageReference", {
+                        average: formatScore(reference),
+                        unit: unitLabel,
+                    })}
                 </p>
             )}
             {onHoverCategory && (
                 <p className="mt-1 text-sm text-muted-foreground">
-                    將游標移到班級橫條，預覽該班的分數分布。
+                    {t("chartHoverHint")}
                 </p>
             )}
             {hasNormalLine && (
@@ -265,28 +279,30 @@ const Bars = memo(function Bars({
                         aria-hidden="true"
                         className="w-5 shrink-0 border-t-2 border-dashed border-(--score-chart-average)"
                     />
-                    常態分布參考（各分數區間的預期人數）
+                    {t("normalDistribution")}
                 </p>
             )}
             <ScoreChart
                 definition={definition}
                 height={Math.max(140, data.length * 29 + 52)}
-                ariaLabel={`${title}（${unit}）`}
+                ariaLabel={t("chartWithUnit", { title, unit: unitLabel })}
                 onHoverCategory={onHoverCategory}
             />
             <details className="text-sm">
                 <summary className="min-h-11 cursor-pointer py-3 text-muted-foreground">
-                    查看數值
+                    {t("chartValues")}
                 </summary>
                 <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
                     {data.map(({ label, value, expected }) => (
                         <div key={label} className="contents">
                             <dt>{label}</dt>
                             <dd className="text-right tabular-nums">
-                                {formatScore(value)} {unit}
+                                {formatScore(value)} {unitLabel}
                                 {expected !== undefined && (
                                     <span className="ml-2 text-muted-foreground">
-                                        預期 {formatScore(expected)} 人
+                                        {t("expectedStudents", {
+                                            value: formatScore(expected),
+                                        })}
                                     </span>
                                 )}
                             </dd>
@@ -309,7 +325,12 @@ export function ScoreCharts({
     selectedClasses: string[];
     subjects: ScoreSubject[];
 }) {
-    const metrics = scoreMetrics(subjects);
+    const { t } = useAppTranslation();
+    const metrics = scoreMetrics(subjects).map((metric) =>
+        metric.index === -1
+            ? { ...metric, label: reportColumnLabel(subjects, t("totalScore")) }
+            : metric,
+    );
     const [selected, setSelected] = useState(() =>
         subjects.map((_, index) => index),
     );
@@ -319,10 +340,10 @@ export function ScoreCharts({
     const byClass = useMemo(
         () =>
             selectedClasses.map((name) => ({
-                label: `${name} 班`,
+                label: t("className", { name }),
                 rows: rows.filter((row) => row.classroom === name),
             })),
-        [rows, selectedClasses],
+        [rows, selectedClasses, t],
     );
     const metric =
         metrics.find(({ index }) => String(index) === focus) ?? metrics[0];
@@ -344,10 +365,10 @@ export function ScoreCharts({
     );
     const scope =
         rows.length === allRows.length
-            ? "全年級"
+            ? t("wholeGrade")
             : selectedClasses.length === 1
-              ? `${selectedClasses[0]} 班`
-              : "所選班級";
+              ? t("className", { name: selectedClasses[0] })
+              : t("selectedClassScope");
     const previewClass = byClass.find(({ label }) => label === hoveredClass);
     const values = (previewClass?.rows ?? rows).map((row) =>
         scoreOf(row, metricIndex),
@@ -375,10 +396,10 @@ export function ScoreCharts({
             <section aria-labelledby="box-title" className="space-y-4">
                 <div>
                     <h2 id="box-title" className="text-xl font-semibold">
-                        箱型圖
+                        {t("boxPlot")}
                     </h2>
                     <p className="mt-1 text-sm text-muted-foreground">
-                        比較各科或各班的分數分布。將游標移到圖上，或展開下方的數值明細。
+                        {t("boxPlotInstructions")}
                     </p>
                     <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
                         <li className="flex items-center gap-2">
@@ -388,28 +409,28 @@ export function ScoreCharts({
                             >
                                 ▲
                             </span>
-                            平均值
+                            {t("mean")}
                         </li>
                         <li className="flex items-center gap-2">
                             <span
                                 className="h-3 w-0.5 bg-(--score-chart-stroke)"
                                 aria-hidden
                             />
-                            中位數
+                            {t("median")}
                         </li>
                         <li className="flex items-center gap-2">
                             <span
                                 className="h-2.5 w-4 rounded-xs border border-(--score-chart-stroke) bg-(--score-chart-fill)"
                                 aria-hidden
                             />
-                            中間 50%
+                            {t("middleHalf")}
                         </li>
                     </ul>
                 </div>
                 <div className="space-y-3 rounded-xl bg-primary/5 p-3 sm:p-4">
                     <fieldset className="space-y-2">
                         <legend className="text-sm font-semibold">
-                            比較科目
+                            {t("compareSubjects")}
                         </legend>
                         <div className="flex flex-wrap gap-2">
                             {metrics.map(({ index, label }) => (
@@ -433,7 +454,7 @@ export function ScoreCharts({
                     </fieldset>
                     <fieldset
                         className="flex flex-wrap gap-2"
-                        aria-label="箱型圖分組"
+                        aria-label={t("boxPlotGrouping")}
                     >
                         <Button
                             variant={!split ? "default" : "outline"}
@@ -441,7 +462,7 @@ export function ScoreCharts({
                             aria-pressed={!split}
                             onClick={() => setSplit(false)}
                         >
-                            合併所選班級
+                            {t("combineClasses")}
                         </Button>
                         <Button
                             variant={split ? "default" : "outline"}
@@ -449,7 +470,7 @@ export function ScoreCharts({
                             aria-pressed={split}
                             onClick={() => setSplit(true)}
                         >
-                            按班級拆開
+                            {t("splitClasses")}
                         </Button>
                     </fieldset>
                 </div>
@@ -459,8 +480,8 @@ export function ScoreCharts({
                         aria-live="polite"
                     >
                         {!rows.length
-                            ? "請勾選至少一個班級。"
-                            : "請勾選至少一個科目或總成績。"}
+                            ? t("selectAtLeastOneClass")
+                            : t("selectMetric")}
                     </p>
                 ) : split ? (
                     <div className="grid gap-3 xl:grid-cols-2">
@@ -471,7 +492,7 @@ export function ScoreCharts({
                                 max={max}
                                 series={[
                                     ...byClass,
-                                    { label: "全年級", rows: allRows },
+                                    { label: t("wholeGrade"), rows: allRows },
                                 ].map((item) => ({ ...item, index }))}
                             />
                         ))}
@@ -480,7 +501,7 @@ export function ScoreCharts({
                     <div className="space-y-3">
                         {!!percentMetrics.length && (
                             <BoxPanel
-                                title={`${scope} · 百分制科目`}
+                                title={`${scope} · ${t("percentSubjects")}`}
                                 max={100}
                                 series={percentMetrics.map(
                                     ({ label, index }) => ({
@@ -512,7 +533,7 @@ export function ScoreCharts({
                             id="summary-title"
                             className="text-xl font-semibold"
                         >
-                            各科概況
+                            {t("subjectSummary")}
                         </h2>
                         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
                             {metrics.map(({ label, index }) => {
@@ -523,7 +544,9 @@ export function ScoreCharts({
                                         className="rounded-xl border bg-primary/5 p-3"
                                     >
                                         <dt className="text-sm font-medium">
-                                            {label}平均
+                                            {t("metricAverage", {
+                                                name: label,
+                                            })}
                                         </dt>
                                         <dd className="mt-1 text-xl font-semibold text-primary tabular-nums">
                                             {formatScore(stats.average)}
@@ -542,11 +565,11 @@ export function ScoreCharts({
                                 id="detail-title"
                                 className="text-xl font-semibold"
                             >
-                                單科與總成績細看
+                                {t("scoreBreakdown")}
                             </h2>
                             <Select value={focus} onValueChange={setFocus}>
                                 <SelectTrigger
-                                    aria-label="分析科目"
+                                    aria-label={t("analyzeSubject")}
                                     className="min-h-11 w-36"
                                 >
                                     <SelectValue />
@@ -565,9 +588,9 @@ export function ScoreCharts({
                         </div>
                         <div className="grid gap-3 xl:grid-cols-2">
                             <Bars
-                                title={`${metric.label} · 班級平均`}
+                                title={`${metric.label} · ${t("classAverage")}`}
                                 max={metric.max}
-                                unit={isEssay ? "級分" : "分"}
+                                unit={isEssay ? "gradeUnit" : "pointsUnit"}
                                 data={classAverages}
                                 reference={
                                     summarize(allRows, metric.index).average
@@ -575,12 +598,12 @@ export function ScoreCharts({
                                 onHoverCategory={setHoveredClass}
                             />
                             <Bars
-                                title={`${metric.label} · 分數分布（${previewClass?.label ?? scope}）`}
+                                title={`${metric.label} · ${t("scoreDistribution", { scope: previewClass?.label ?? scope })}`}
                                 data={withNormalExpectedCounts(
                                     distribution,
                                     values,
                                 )}
-                                unit="人"
+                                unit="peopleUnit"
                             />
                         </div>
                     </section>

@@ -10,6 +10,7 @@ import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 import { useAuth } from "#/features/auth";
 import { ApiClientError } from "#/lib/api-error";
+import { useAppTranslation } from "#/lib/i18n";
 import { readScoreCsv } from "#/shared/score-csv";
 import type { ScoreSubject } from "#/shared/score-subjects";
 import { decimalScorePattern, isSubjectMax } from "#/shared/score-subjects";
@@ -25,10 +26,10 @@ import {
 
 const titleSchema = z
     .string()
-    .max(250, "標題最多 250 字")
+    .max(250, "titleTooLong")
     .refine(
         (title) => title.split("/").every((segment) => segment.trim()),
-        "標題與每一層名稱都不可空白",
+        "emptyTitlePart",
     );
 type Preview = Awaited<ReturnType<typeof previewReport>>;
 type MaxField = { label: string; max: string };
@@ -40,6 +41,7 @@ type EditOptions = {
 };
 
 export function ReportForm({ edit }: { edit?: EditOptions }) {
+    const { t } = useAppTranslation();
     const id = useId();
     const titleInput = useRef<HTMLInputElement>(null);
     const maxToFocus = useRef<number | null>(null);
@@ -146,7 +148,7 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                     return;
                 }
                 if (!file) {
-                    setError(new Error("請選擇 CSV 檔案"));
+                    setError(new Error(t("chooseCsv")));
                     return;
                 }
                 if (preview) {
@@ -166,18 +168,14 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                 }
                 if (!draft) {
                     if (file.size > 1024 * 1024)
-                        throw new Error(
-                            "單次請求上限是 1 MB，請選擇較小的 CSV",
-                        );
+                        throw new Error(t("csvTooLarge"));
                     let csv: string;
                     try {
                         csv = new TextDecoder("utf-8", { fatal: true }).decode(
                             await file.arrayBuffer(),
                         );
                     } catch {
-                        throw new Error(
-                            "無法讀取 CSV。請將檔案另存為 UTF-8 CSV 再試一次。",
-                        );
+                        throw new Error(t("csvUnreadable"));
                     }
                     const { labels } = readScoreCsv(csv);
                     maxToFocus.current = 0;
@@ -208,7 +206,7 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                 setError(
                     failure instanceof Error
                         ? failure
-                        : new Error("處理成績單失敗，請重試"),
+                        : new Error(t("reportProcessingFailed")),
                 );
             }
         },
@@ -223,12 +221,12 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
         <section className="space-y-5">
             <div className="space-y-1">
                 <h2 className="text-xl font-semibold">
-                    {edit ? "修改成績單" : "新增成績單"}
+                    {t(edit ? "editReport" : "newReport")}
                 </h2>
                 <p className="text-sm text-muted-foreground">
                     {edit
-                        ? "可直接修改標題與各科滿分。若選擇新版 CSV，確認後會取代全部學生明細。"
-                        : "選擇全年級的 UTF-8 CSV，確認後才會儲存。"}
+                        ? t("editReportInstructions")
+                        : t("newReportInstructions")}
                 </p>
             </div>
             {saved && (
@@ -237,7 +235,7 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                     aria-live="polite"
                 >
                     <p className="break-all text-sm font-medium">
-                        已上傳：{saved.title}
+                        {t("uploaded", { title: saved.title })}
                     </p>
                     <Link
                         to="/"
@@ -247,7 +245,7 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                             className: "min-h-11",
                         })}
                     >
-                        查看成績單
+                        {t("viewReport")}
                     </Link>
                 </div>
             )}
@@ -268,7 +266,7 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                                 {(field) => (
                                     <div className="space-y-2">
                                         <Label htmlFor={`${id}-title`}>
-                                            標題
+                                            {t("reportTitle")}
                                         </Label>
                                         <Input
                                             ref={titleInput}
@@ -276,7 +274,9 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                                             className="min-h-11"
                                             value={field.state.value}
                                             onBlur={field.handleBlur}
-                                            placeholder="115年上學期/第一次段考/二年級"
+                                            placeholder={t(
+                                                "reportTitleExample",
+                                            )}
                                             aria-invalid={
                                                 field.state.meta.errors.length >
                                                     0 ||
@@ -299,7 +299,7 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                                             id={`${id}-title-info`}
                                             className="text-sm text-muted-foreground"
                                         >
-                                            用 / 分隔層級，完整標題不可重複。
+                                            {t("reportTitleHelp")}
                                         </p>
                                         {field.state.meta.errors.length > 0 && (
                                             <p
@@ -309,7 +309,8 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                                                 {field.state.meta.errors
                                                     .map(
                                                         (issue) =>
-                                                            issue?.message,
+                                                            issue &&
+                                                            t(issue.message),
                                                     )
                                                     .join("、")}
                                             </p>
@@ -319,9 +320,7 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                             </form.Field>
                             <div className="space-y-2">
                                 <Label htmlFor={`${id}-file`}>
-                                    {edit
-                                        ? "新版 CSV 檔案（選填）"
-                                        : "CSV 檔案"}
+                                    {t(edit ? "replacementCsv" : "csvFile")}
                                 </Label>
                                 <Input
                                     key={fileKey}
@@ -345,8 +344,7 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                                     id={`${id}-format`}
                                     className="text-sm text-muted-foreground"
                                 >
-                                    必須包含班級、座號、姓名。其餘欄位為科目，名稱最多
-                                    60 字，不可空白或重複。缺分按 0 計。
+                                    {t("csvHelp")}
                                 </p>
                                 {edit && file && (
                                     <Button
@@ -363,23 +361,27 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                                             titleInput.current?.focus();
                                         }}
                                     >
-                                        移除新版 CSV
+                                        {t("removeReplacementCsv")}
                                     </Button>
                                 )}
                             </div>
                             {maxFields && (
                                 <fieldset className="min-w-0 space-y-3 rounded-lg border p-4">
                                     <legend className="px-1 text-sm font-semibold">
-                                        科目滿分（{maxFields.length} 科）
+                                        {t("subjectMaxScores", {
+                                            count: maxFields.length,
+                                        })}
                                     </legend>
                                     <p
                                         id={`${id}-max-help`}
                                         className="text-sm text-muted-foreground"
                                     >
-                                        {draft
-                                            ? "各科預填 100 分，可逐科修改。"
-                                            : "滿分不得低於該科已有的成績。"}
-                                        滿分須大於 0，最多兩位小數。
+                                        {t(
+                                            draft
+                                                ? "defaultMaxScores"
+                                                : "minMaxScore",
+                                        )}{" "}
+                                        {t("invalidMaxScore")}
                                     </p>
                                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                                         {maxFields.map(
@@ -426,8 +428,9 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                                                                 role="alert"
                                                                 className="text-sm text-destructive"
                                                             >
-                                                                請輸入大於 0
-                                                                的滿分，最多兩位小數。
+                                                                {t(
+                                                                    "invalidMaxScore",
+                                                                )}
                                                             </p>
                                                         )}
                                                     </div>
@@ -446,9 +449,17 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                                         {preview.data.title}
                                     </p>
                                     <p>
-                                        {preview.data.classrooms} 個班級 ·{" "}
-                                        {preview.data.students} 位學生 ·{" "}
-                                        {preview.data.missing} 個空白成績
+                                        {t("classroomCount", {
+                                            count: preview.data.classrooms,
+                                        })}
+                                        {" · "}
+                                        {t("studentCount", {
+                                            count: preview.data.students,
+                                        })}
+                                        {" · "}
+                                        {t("missingScores", {
+                                            count: preview.data.missing,
+                                        })}
                                     </p>
                                 </div>
                             )}
@@ -461,7 +472,7 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                                         className="min-h-11"
                                         onClick={() => void auth.refetch()}
                                     >
-                                        重新確認登入
+                                        {t("refreshSession")}
                                     </Button>
                                 )}
                             <div className="flex flex-wrap gap-2">
@@ -471,20 +482,20 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                                     disabled={pending || cooldown > 0}
                                 >
                                     {cooldown > 0
-                                        ? `${cooldown} 秒後可重試`
+                                        ? t("retryIn", { count: cooldown })
                                         : pending
                                           ? preview || (edit && !file)
-                                              ? "儲存中…"
-                                              : "檢查中…"
+                                              ? t("saving")
+                                              : t("checking")
                                           : preview
                                             ? edit
-                                                ? "確認取代成績"
-                                                : "確認儲存成績單"
+                                                ? t("confirmReplaceScores")
+                                                : t("confirmSaveReport")
                                             : edit && !file
-                                              ? "儲存修改"
+                                              ? t("saveChanges")
                                               : draft
-                                                ? "檢查成績並預覽"
-                                                : "讀取 CSV 科目"}
+                                                ? t("previewScores")
+                                                : t("readCsvSubjects")}
                                 </Button>
                                 {edit && (
                                     <Button
@@ -493,7 +504,7 @@ export function ReportForm({ edit }: { edit?: EditOptions }) {
                                         className="min-h-11"
                                         onClick={edit.onCancel}
                                     >
-                                        取消修改
+                                        {t("cancelEdit")}
                                     </Button>
                                 )}
                             </div>

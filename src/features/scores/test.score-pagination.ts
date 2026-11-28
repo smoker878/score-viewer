@@ -1,19 +1,36 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { I18nextProvider } from "react-i18next";
 import { expect, it } from "vitest";
+
+import { createI18n } from "#/lib/i18n";
 
 import { ScorePagination } from "./score-pagination";
 
-function renderPagination(pageIndex: number, pageCount: number) {
+function renderPagination(
+    pageIndex: number,
+    pageCount: number,
+    i18n = createI18n(),
+) {
     return renderToStaticMarkup(
-        createElement(ScorePagination, {
-            label: "成績表分頁",
-            pageIndex,
-            pageCount,
-            onPageChange: () => {},
-        }),
+        createElement(
+            I18nextProvider,
+            { i18n },
+            createElement(ScorePagination, {
+                label: "成績表分頁",
+                pageIndex,
+                pageCount,
+                onPageChange: () => {},
+            }),
+        ),
     );
 }
+
+it("keeps the prerendered labels while the route hydrates", async () => {
+    const i18n = createI18n();
+    await i18n.changeLanguage("en");
+    expect(renderPagination(0, 2, i18n)).toContain('aria-label="下一頁"');
+});
 
 it("hides pagination when there is no page to navigate to", () => {
     expect(renderPagination(0, 0)).toBe("");

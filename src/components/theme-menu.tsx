@@ -3,16 +3,18 @@ import { DropdownMenu } from "radix-ui";
 import { useEffect, useState } from "react";
 
 import { Button } from "#/components/ui/button";
+import { useAppTranslation } from "#/lib/i18n";
 
 const options = {
-    light: { label: "淺色", icon: Sun },
-    dark: { label: "深色", icon: Moon },
-    system: { label: "依系統設定", icon: Monitor },
-};
+    light: { label: "light", icon: Sun },
+    dark: { label: "dark", icon: Moon },
+    system: { label: "systemTheme", icon: Monitor },
+} as const;
 
 type Theme = keyof typeof options;
 
 export function ThemeMenu() {
+    const { t } = useAppTranslation();
     const [theme, setTheme] = useState<Theme>("system");
 
     useEffect(() => {
@@ -40,6 +42,7 @@ export function ThemeMenu() {
     }
 
     const { icon: ThemeIcon, label } = options[theme];
+    const triggerLabel = t("theme", { theme: t(label) });
     return (
         <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
@@ -48,8 +51,8 @@ export function ThemeMenu() {
                     variant="ghost"
                     size="icon-lg"
                     className="size-11"
-                    aria-label={`切換外觀：${label}`}
-                    title={`切換外觀：${label}`}
+                    aria-label={triggerLabel}
+                    title={triggerLabel}
                 >
                     <ThemeIcon className="size-5" aria-hidden />
                 </Button>
@@ -72,7 +75,7 @@ export function ThemeMenu() {
                                     className="flex min-h-11 cursor-pointer items-center gap-2 rounded-sm px-2 text-sm outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
                                 >
                                     <Icon className="size-4" aria-hidden />
-                                    {optionLabel}
+                                    {t(optionLabel)}
                                     <DropdownMenu.ItemIndicator className="ml-auto">
                                         <Check className="size-4" aria-hidden />
                                     </DropdownMenu.ItemIndicator>

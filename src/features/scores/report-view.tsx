@@ -14,10 +14,12 @@ import { Dialog } from "radix-ui";
 import { lazy, Suspense, useMemo } from "react";
 import { z } from "zod";
 
+import { LanguageMenu } from "#/components/language-menu";
 import { RequestError } from "#/components/request-error";
 import { ThemeMenu } from "#/components/theme-menu";
 import { Button, buttonVariants } from "#/components/ui/button";
 import { ApiClientError } from "#/lib/api-error";
+import { useAppTranslation } from "#/lib/i18n";
 
 import { reportQuery, reportsQuery } from "./api";
 import { FilterOption, toggleOption } from "./filters";
@@ -43,6 +45,7 @@ type Search = z.infer<typeof homeSearch>;
 type View = "/" | "/charts";
 
 export function ReportView({ view, search }: { view: View; search: Search }) {
+    const { t } = useAppTranslation();
     const navigate = useNavigate({ from: view });
     // Prerendered HTML is shared by all search strings. Apply selection only after hydration.
     const hydrated = useHydrated();
@@ -75,12 +78,12 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
         ? rows
         : rows.filter((row) => checked.includes(row.classroom));
     const scope = all
-        ? "全年級"
+        ? t("wholeGrade")
         : checked.length === 1
-          ? `${checked[0]} 班`
+          ? t("className", { name: checked[0] })
           : checked.length
-            ? `所選 ${checked.length} 班`
-            : "未選班級";
+            ? t("selectedClasses", { count: checked.length })
+            : t("noClassesSelected");
     const setClasses = (value: string[]) => {
         void navigate({
             to: view,
@@ -109,6 +112,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                         Score Viewer
                     </Link>
                     <div className="ml-auto flex items-center gap-1 sm:gap-2">
+                        <LanguageMenu />
                         <ThemeMenu />
                         <Link
                             to="/login"
@@ -118,7 +122,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                             })}
                         >
                             <Upload className="hidden sm:block" aria-hidden />
-                            成績單後台
+                            {t("administration")}
                         </Link>
                         <Dialog.Root>
                             <Dialog.Trigger asChild>
@@ -126,8 +130,8 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                     variant="ghost"
                                     size="icon-lg"
                                     className="size-11"
-                                    aria-label="選擇成績單"
-                                    title="選擇成績單"
+                                    aria-label={t("chooseReport")}
+                                    title={t("chooseReport")}
                                 >
                                     <Menu className="size-5" aria-hidden />
                                 </Button>
@@ -140,17 +144,20 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                 >
                                     <div className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3">
                                         <Dialog.Title className="font-semibold">
-                                            成績單
                                             {list.data
-                                                ? ` · ${list.data.length} 份`
-                                                : ""}
+                                                ? t("reportCount", {
+                                                      count: list.data.length,
+                                                  })
+                                                : t("reports")}
                                         </Dialog.Title>
                                         <Dialog.Close asChild>
                                             <Button
                                                 variant="ghost"
                                                 size="icon-lg"
                                                 className="size-11"
-                                                aria-label="關閉成績單清單"
+                                                aria-label={t(
+                                                    "closeReportList",
+                                                )}
                                             >
                                                 <X
                                                     className="size-5"
@@ -160,7 +167,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                         </Dialog.Close>
                                     </div>
                                     <nav
-                                        aria-label="成績單清單"
+                                        aria-label={t("reportList")}
                                         className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3"
                                     >
                                         {list.isPending && (
@@ -168,7 +175,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                                 className="p-2 text-sm text-muted-foreground"
                                                 aria-live="polite"
                                             >
-                                                載入成績單清單…
+                                                {t("loadingReports")}
                                             </p>
                                         )}
                                         {list.isError && (
@@ -182,7 +189,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                         )}
                                         {list.data?.length === 0 && (
                                             <p className="p-2 text-sm text-muted-foreground">
-                                                尚未上傳成績單
+                                                {t("noReports")}
                                             </p>
                                         )}
                                         <SearchableReports
@@ -227,16 +234,18 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                 className="mx-auto size-8 text-muted-foreground"
                                 aria-hidden
                             />
-                            <h1 className="text-2xl font-semibold">成績查閱</h1>
+                            <h1 className="text-2xl font-semibold">
+                                {t("scoreViewer")}
+                            </h1>
                             <p
                                 className="text-sm text-muted-foreground"
                                 aria-live="polite"
                             >
                                 {list.isPending
-                                    ? "正在載入成績單…"
+                                    ? t("loadingReports")
                                     : list.isError
-                                      ? "清單目前無法載入，請展開「選擇成績單」後重試。"
-                                      : "尚無成績單，請管理員先上傳 CSV。"}
+                                      ? t("reportListUnavailable")
+                                      : t("uploadFirstReport")}
                             </p>
                         </div>
                     )}
@@ -245,7 +254,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                             className="p-6 text-sm text-muted-foreground"
                             aria-live="polite"
                         >
-                            正在載入成績…
+                            {t("loadingScores")}
                         </p>
                     )}
                     {report.isError && (
@@ -271,7 +280,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                     })}
                                 >
                                     <ArrowLeft aria-hidden />
-                                    所有成績單
+                                    {t("allReports")}
                                 </Link>
                             )}
                             <div className="space-y-2 rounded-xl bg-primary/5 p-4 sm:p-6">
@@ -279,18 +288,21 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                     {data.title
                                         .split("/")
                                         .slice(0, -1)
-                                        .join(" / ") || "成績單"}
+                                        .join(" / ") || t("reports")}
                                 </p>
                                 <h1 className="break-all text-2xl font-semibold tracking-tight sm:text-3xl">
                                     {data.title.split("/").at(-1)}
                                 </h1>
                                 <p className="text-sm text-muted-foreground">
-                                    {classes.length} 個班級 · {rows.length}{" "}
-                                    位學生
+                                    {t("classroomCount", {
+                                        count: classes.length,
+                                    })}
+                                    {" · "}
+                                    {t("studentCount", { count: rows.length })}
                                 </p>
                             </div>
                             <nav
-                                aria-label="成績單頁面"
+                                aria-label={t("reportPages")}
                                 className="flex flex-wrap gap-2 border-b pb-3"
                             >
                                 <Link
@@ -306,7 +318,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                     })}
                                 >
                                     <LayoutList aria-hidden />
-                                    成績表
+                                    {t("scoreTable")}
                                 </Link>
                                 <Link
                                     to="/charts"
@@ -323,7 +335,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                     })}
                                 >
                                     <ChartNoAxesCombined aria-hidden />
-                                    圖表
+                                    {t("charts")}
                                 </Link>
                                 <ReportExport
                                     key={reportSchemaKey}
@@ -335,7 +347,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                             </nav>
                             <fieldset className="space-y-2">
                                 <legend className="text-sm font-semibold">
-                                    篩選班級
+                                    {t("filterClasses")}
                                 </legend>
                                 <div className="flex flex-wrap gap-2">
                                     <FilterOption
@@ -350,7 +362,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                             setClasses(value ? classes : [])
                                         }
                                     >
-                                        全年級
+                                        {t("wholeGrade")}
                                     </FilterOption>
                                     {classes.map((name) => (
                                         <FilterOption
@@ -372,7 +384,12 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                 </div>
                             </fieldset>
                             <p className="inline-flex rounded-full bg-primary/8 px-3 py-1 text-sm font-medium text-primary">
-                                目前範圍：{scope} · {filtered.length} 人
+                                {t("currentScope", {
+                                    scope,
+                                    students: t("studentCount", {
+                                        count: filtered.length,
+                                    }),
+                                })}
                             </p>
                             {view === "/" ? (
                                 <ScoreTable
@@ -388,7 +405,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                             className="text-sm text-muted-foreground"
                                             aria-live="polite"
                                         >
-                                            正在載入圖表元件…
+                                            {t("loadingCharts")}
                                         </p>
                                     }
                                 >

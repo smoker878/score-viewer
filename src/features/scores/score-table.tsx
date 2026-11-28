@@ -13,8 +13,9 @@ import { useMemo, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
+import { useAppTranslation } from "#/lib/i18n";
 import type { ScoreSubject } from "#/shared/score-subjects";
-import { reportColumnLabel, totalLabel } from "#/shared/score-subjects";
+import { reportColumnLabel } from "#/shared/score-subjects";
 
 import type { ScoreEntry } from "./api";
 import { FilterOption } from "./filters";
@@ -23,15 +24,7 @@ import { formatScore, rankScores, scoreOf } from "./view-model";
 
 type TableRow = ScoreEntry & { gradeRank?: number; classRank?: number };
 const column = createColumnHelper<TableRow>();
-const identityColumns = [
-    column.accessor("classroom", { header: "班級" }),
-    column.accessor("seat", { header: "座號" }),
-    column.accessor("name", { header: "姓名" }),
-];
-const rankFields = [
-    { id: "gradeRank", label: "總排名" },
-    { id: "classRank", label: "班排" },
-] as const;
+const rankFields = ["gradeRank", "classRank"] as const;
 
 export function ScoreTable({
     rows,
@@ -42,17 +35,20 @@ export function ScoreTable({
     allRows: ScoreEntry[];
     subjects: ScoreSubject[];
 }) {
+    const { t } = useAppTranslation();
     const { columns, optionalFields } = useMemo(() => {
         const subjectFields = subjects.map(({ label }, index) => ({
             id: `subject-${index}`,
             label,
         }));
-        const ranks = rankFields.map(({ id, label }) => ({
+        const ranks = rankFields.map((id) => ({
             id,
-            label: reportColumnLabel(subjects, label),
+            label: reportColumnLabel(subjects, t(id)),
         }));
         const columns = [
-            ...identityColumns,
+            column.accessor("classroom", { header: t("classroom") }),
+            column.accessor("seat", { header: t("seat") }),
+            column.accessor("name", { header: t("studentName") }),
             ...subjectFields.map(({ id, label }, index) =>
                 column.accessor((row) => scoreOf(row, index), {
                     id,
@@ -62,7 +58,7 @@ export function ScoreTable({
             ),
             column.accessor((row) => scoreOf(row, -1), {
                 id: "total",
-                header: reportColumnLabel(subjects, totalLabel),
+                header: reportColumnLabel(subjects, t("totalScore")),
                 cell: ({ getValue }) => (
                     <strong>{formatScore(getValue())}</strong>
                 ),
@@ -72,7 +68,7 @@ export function ScoreTable({
             ),
         ];
         return { columns, optionalFields: [...subjectFields, ...ranks] };
-    }, [subjects]);
+    }, [subjects, t]);
     const [columnVisibility, setColumnVisibility] = useState<
         Record<string, boolean>
     >({});
@@ -103,7 +99,9 @@ export function ScoreTable({
     return (
         <section className="space-y-4">
             <fieldset className="space-y-2">
-                <legend className="text-sm font-semibold">顯示欄位</legend>
+                <legend className="text-sm font-semibold">
+                    {t("displayedColumns")}
+                </legend>
                 <div className="flex flex-wrap gap-2">
                     {optionalFields.map(({ id, label }) => (
                         <FilterOption
@@ -123,7 +121,7 @@ export function ScoreTable({
                 </div>
             </fieldset>
             <div className="max-w-xs space-y-2">
-                <Label htmlFor="student-search">搜尋姓名或座號</Label>
+                <Label htmlFor="student-search">{t("searchStudents")}</Label>
                 <Input
                     id="student-search"
                     className="min-h-11"
@@ -132,14 +130,14 @@ export function ScoreTable({
                 />
             </div>
             <ScorePagination
-                label="成績表上方分頁"
+                label={t("upperPagination")}
                 pageIndex={pageIndex}
                 pageCount={pageCount}
                 onPageChange={table.setPageIndex}
             />
             <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
                 <table className="w-full whitespace-nowrap text-center text-sm">
-                    <caption className="sr-only">學生成績明細</caption>
+                    <caption className="sr-only">{t("studentScores")}</caption>
                     <thead className="bg-primary/5 text-muted-foreground">
                         {table.getHeaderGroups().map((group) => (
                             <tr key={group.id}>
@@ -147,7 +145,7 @@ export function ScoreTable({
                                     scope="col"
                                     className="px-4 text-center font-medium"
                                 >
-                                    序號
+                                    {t("rowNumber")}
                                 </th>
                                 {group.headers.map((header) => {
                                     const sort = header.column.getIsSorted();
@@ -229,8 +227,8 @@ export function ScoreTable({
                                     className="px-4 py-8 text-muted-foreground"
                                 >
                                     {search
-                                        ? "沒有符合的學生，請調整搜尋或班級篩選。"
-                                        : "請勾選至少一個班級。"}
+                                        ? t("noMatchingStudents")
+                                        : t("selectAtLeastOneClass")}
                                 </td>
                             </tr>
                         )}
@@ -239,11 +237,14 @@ export function ScoreTable({
             </div>
             <p aria-live="polite" className="text-sm text-muted-foreground">
                 {search.trim()
-                    ? `找到 ${data.length} 人／目前範圍共 ${rows.length} 人`
-                    : `共 ${data.length} 人`}
+                    ? t("matchingStudents", {
+                          found: data.length,
+                          total: rows.length,
+                      })
+                    : t("totalStudents", { count: data.length })}
             </p>
             <ScorePagination
-                label="成績表下方分頁"
+                label={t("lowerPagination")}
                 pageIndex={pageIndex}
                 pageCount={pageCount}
                 onPageChange={table.setPageIndex}
