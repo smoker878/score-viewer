@@ -16,8 +16,8 @@ import {
     SelectValue,
 } from "#/components/ui/select";
 import { useAppTranslation } from "#/lib/i18n";
-import type { ScoreSubject } from "#/shared/score-subjects";
 import { reportColumnLabel, scoreMetrics } from "#/shared/score-subjects";
+import type { DisplayScoreSubject } from "#/shared/subject-translations";
 
 import type { ScoreEntry } from "./api";
 import { FilterOption, toggleOption } from "./filters";
@@ -323,7 +323,7 @@ export function ScoreCharts({
     rows: ScoreEntry[];
     allRows: ScoreEntry[];
     selectedClasses: string[];
-    subjects: ScoreSubject[];
+    subjects: DisplayScoreSubject[];
 }) {
     const { t } = useAppTranslation();
     const metrics = scoreMetrics(subjects).map((metric) =>
@@ -373,7 +373,7 @@ export function ScoreCharts({
     const values = (previewClass?.rows ?? rows).map((row) =>
         scoreOf(row, metricIndex),
     );
-    const isEssay = metric.index >= 0 && metric.label === "作文";
+    const isEssay = subjects[metricIndex]?.originalLabel === "作文";
     const standardStep = metric.index === -1 ? 50 : 10;
     const step = Math.max(
         Math.min(standardStep, Math.ceil(metric.max * 10) / 100),

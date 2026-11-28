@@ -26,6 +26,7 @@ COPY scripts/start.mjs scripts/migrate-db.mjs scripts/admin.mjs ./scripts/
 COPY src/env.ts ./src/env.ts
 COPY src/server/auth/model.ts src/server/auth/service.ts src/server/auth/admin.ts ./src/server/auth/
 COPY src/server/scores/model.ts ./src/server/scores/model.ts
+COPY src/server/subject-translations/model.ts ./src/server/subject-translations/model.ts
 COPY src/server/lib/db ./src/server/lib/db
 RUN install -d -o node -g node /app/data
 USER node

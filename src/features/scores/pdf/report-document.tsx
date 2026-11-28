@@ -11,6 +11,16 @@ const margin = 28;
 const contentWidth = 595.28 - 2 * margin;
 const graphemes = new Intl.Segmenter("zh-TW");
 
+function compactPlotLabel(label: string) {
+    const letters = Array.from(
+        graphemes.segment(label),
+        ({ segment }) => segment,
+    );
+    return letters.length > 12
+        ? `${letters.slice(0, 8).join("")}…${letters.slice(-3).join("")}`
+        : label;
+}
+
 function PlotLabel({ x, y, label }: { x: number; y: number; label: string }) {
     return (
         <Text
@@ -40,6 +50,7 @@ function BoxPlot({
     percentSubjects: string;
 }) {
     const { content, height, rows, ticks } = buildPdfBoxPlot(max, boxes);
+    const labels = rows.map(({ label }) => compactPlotLabel(label));
     return (
         <View wrap={false} style={{ marginBottom: 5 }}>
             <View
@@ -68,9 +79,18 @@ function BoxPlot({
                     viewBox={`0 0 ${plotWidth} ${height}`}
                     content={content}
                 />
-                {rows.map((row) => (
-                    <PlotRow key={row.label} {...row} />
-                ))}
+                {rows.map((row, index) => {
+                    const label = labels[index];
+                    const repeated =
+                        labels.indexOf(label) !== labels.lastIndexOf(label);
+                    return (
+                        <PlotRow
+                            key={row.label}
+                            {...row}
+                            label={repeated ? `${index + 1}. ${label}` : label}
+                        />
+                    );
+                })}
                 {ticks.map(({ x, label }) => (
                     <PlotLabel key={label} x={x} y={height} label={label} />
                 ))}
@@ -85,14 +105,6 @@ function PlotRow({
     labels,
     average,
 }: ReturnType<typeof buildPdfBoxPlot>["rows"][number]) {
-    const letters = Array.from(
-        graphemes.segment(label),
-        ({ segment }) => segment,
-    );
-    const shortLabel =
-        letters.length > 12
-            ? `${letters.slice(0, 8).join("")}…${letters.slice(-3).join("")}`
-            : label;
     return (
         <>
             <Text
@@ -104,7 +116,7 @@ function PlotRow({
                     fontWeight: 700,
                 }}
             >
-                {shortLabel}
+                {label}
             </Text>
             {labels.map(({ anchor, x, value }) => (
                 <PlotLabel key={anchor} x={x} y={center - 29} label={value} />

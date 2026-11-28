@@ -28,7 +28,13 @@ const config = defineConfig({
             features: { fastResponse: false },
             // Nitro must prerender before it builds the production asset manifest.
             prerender: {
-                routes: ["/", "/charts", "/login", "/login/new"],
+                routes: [
+                    "/",
+                    "/charts",
+                    "/login",
+                    "/login/new",
+                    "/login/subject-translations",
+                ],
                 failOnError: true,
             },
             routeRules: { "/**": { headers: securityHeaders } },

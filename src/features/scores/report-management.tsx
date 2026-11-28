@@ -54,13 +54,24 @@ export function ReportManagement() {
                 >
                     {t("uploadedReports")}
                 </h2>
-                <Link
-                    to="/login/new"
-                    className={buttonVariants({ className: "min-h-11" })}
-                >
-                    <Plus aria-hidden />
-                    {t("newReport")}
-                </Link>
+                <div className="flex flex-wrap gap-2">
+                    <Link
+                        to="/login/subject-translations"
+                        className={buttonVariants({
+                            variant: "outline",
+                            className: "min-h-11",
+                        })}
+                    >
+                        {t("subjectTranslations")}
+                    </Link>
+                    <Link
+                        to="/login/new"
+                        className={buttonVariants({ className: "min-h-11" })}
+                    >
+                        <Plus aria-hidden />
+                        {t("newReport")}
+                    </Link>
+                </div>
             </div>
             <output
                 className={

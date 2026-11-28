@@ -1,17 +1,18 @@
 import { createInstance } from "i18next";
 
+import { appLanguages, defaultLanguage } from "#/shared/languages";
+
 import { en, zhHant } from "./messages";
 
-export const defaultLanguage = "zh-Hant";
-export const languages = { "zh-Hant": "繁體中文", en: "English" } as const;
-export type AppLanguage = keyof typeof languages;
+export type { AppLanguage } from "#/shared/languages";
+export { defaultLanguage, languages } from "#/shared/languages";
 
 export function createI18n() {
     const i18n = createInstance();
     void i18n.init({
         lng: defaultLanguage,
         fallbackLng: defaultLanguage,
-        supportedLngs: Object.keys(languages),
+        supportedLngs: appLanguages,
         initAsync: false,
         resources: {
             "zh-Hant": { translation: zhHant },

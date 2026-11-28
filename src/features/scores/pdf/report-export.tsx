@@ -35,11 +35,13 @@ export function ReportExport({
     rows,
     classes,
     subjects,
+    disabled = false,
 }: {
     title: string;
     rows: ScoreEntry[];
     classes: string[];
     subjects: ScoreSubject[];
+    disabled?: boolean;
 }) {
     const { t, language: currentLanguage } = useAppTranslation();
     const language = isLanguage(currentLanguage)
@@ -71,14 +73,15 @@ export function ReportExport({
         kind === "grade"
             ? rows.length
             : rows.filter((row) => row.classroom === selectedClass).length;
-    const problem =
-        kind === "class" && !selectedClass
-            ? t("selectClassFirst")
-            : !count
-              ? t("noScoresToExport")
-              : !metrics.some(({ index }) => metricIndexes.includes(index))
-                ? t("selectMetric")
-                : undefined;
+    const problem = disabled
+        ? t("loadingSubjectTranslations")
+        : kind === "class" && !selectedClass
+          ? t("selectClassFirst")
+          : !count
+            ? t("noScoresToExport")
+            : !metrics.some(({ index }) => metricIndexes.includes(index))
+              ? t("selectMetric")
+              : undefined;
 
     useEffect(
         () => () => {
@@ -166,7 +169,12 @@ export function ReportExport({
             }}
         >
             <Dialog.Trigger asChild>
-                <Button type="button" variant="outline" className="min-h-11">
+                <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-11"
+                    disabled={disabled}
+                >
                     <FileDown aria-hidden /> {t("exportPdf")}
                 </Button>
             </Dialog.Trigger>

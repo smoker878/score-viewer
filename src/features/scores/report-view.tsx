@@ -19,7 +19,9 @@ import { RequestError } from "#/components/request-error";
 import { ThemeMenu } from "#/components/theme-menu";
 import { Button, buttonVariants } from "#/components/ui/button";
 import { ApiClientError } from "#/lib/api-error";
-import { useAppTranslation } from "#/lib/i18n";
+import { isLanguage, useAppTranslation } from "#/lib/i18n";
+import { defaultLanguage } from "#/shared/languages";
+import { displaySubjects } from "#/shared/subject-translations";
 
 import { reportQuery, reportsQuery } from "./api";
 import { FilterOption, toggleOption } from "./filters";
@@ -28,6 +30,7 @@ import { ReportTree, SearchableReports } from "./report-browser";
 import { ReportDirectory } from "./report-directory";
 import { reportTree } from "./report-tree";
 import { ScoreTable } from "./score-table";
+import { subjectTranslationsQuery } from "./subject-translations-api";
 
 const Charts = lazy(() =>
     import("./score-charts").then(({ ScoreCharts }) => ({
@@ -45,7 +48,7 @@ type Search = z.infer<typeof homeSearch>;
 type View = "/" | "/charts";
 
 export function ReportView({ view, search }: { view: View; search: Search }) {
-    const { t } = useAppTranslation();
+    const { t, language } = useAppTranslation();
     const navigate = useNavigate({ from: view });
     // Prerendered HTML is shared by all search strings. Apply selection only after hydration.
     const hydrated = useHydrated();
@@ -64,6 +67,25 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
     const missing =
         report.error instanceof ApiClientError && report.error.status === 404;
     const data = missing ? undefined : report.data;
+    const needsTranslations =
+        isLanguage(language) && language !== defaultLanguage;
+    const translationQuery = useQuery({
+        ...subjectTranslationsQuery,
+        enabled: selected !== undefined && needsTranslations,
+    });
+    const catalog = translationQuery.data;
+    const waitingForTranslations = needsTranslations && !catalog;
+    const originalSubjects = data?.subjects;
+    const subjects = useMemo(
+        () =>
+            displaySubjects(
+                originalSubjects ?? [],
+                catalog?.entries ?? [],
+                isLanguage(language) ? language : defaultLanguage,
+                [t("classroom"), t("seat"), t("studentName"), t("rowNumber")],
+            ),
+        [originalSubjects, catalog, language, t],
+    );
     const parentFolder = data?.title.split("/").slice(0, -1);
     const reportSchemaKey = data && JSON.stringify([data.id, data.subjects]);
     const rows = data?.rows ?? [];
@@ -340,11 +362,26 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                 <ReportExport
                                     key={reportSchemaKey}
                                     title={data.title}
-                                    subjects={data.subjects}
+                                    subjects={subjects}
                                     rows={rows}
                                     classes={classes}
+                                    disabled={waitingForTranslations}
                                 />
                             </nav>
+                            {waitingForTranslations &&
+                                (translationQuery.isError ? (
+                                    <RequestError
+                                        error={translationQuery.error}
+                                        busy={translationQuery.isFetching}
+                                        onRetry={() =>
+                                            void translationQuery.refetch()
+                                        }
+                                    />
+                                ) : (
+                                    <output className="block text-sm text-muted-foreground">
+                                        {t("loadingSubjectTranslations")}
+                                    </output>
+                                ))}
                             <fieldset className="space-y-2">
                                 <legend className="text-sm font-semibold">
                                     {t("filterClasses")}
@@ -394,7 +431,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                             {view === "/" ? (
                                 <ScoreTable
                                     key={reportSchemaKey}
-                                    subjects={data.subjects}
+                                    subjects={subjects}
                                     rows={filtered}
                                     allRows={rows}
                                 />
@@ -411,7 +448,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                 >
                                     <Charts
                                         key={reportSchemaKey}
-                                        subjects={data.subjects}
+                                        subjects={subjects}
                                         rows={filtered}
                                         allRows={rows}
                                         selectedClasses={checked}

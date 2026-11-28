@@ -26,7 +26,7 @@ function post(path: string, body: unknown, cookie = "") {
     return write("POST", path, body, cookie);
 }
 function write(
-    method: "POST" | "PATCH" | "DELETE",
+    method: "POST" | "PUT" | "PATCH" | "DELETE",
     path: string,
     body?: unknown,
     cookie = "",
@@ -102,6 +102,14 @@ describe("Grade report API", () => {
         );
         expect(
             (await write("DELETE", "reports/1", undefined, cookie)).status,
+        ).toBe(403);
+        const emptyCatalog = { revision: 0, entries: [] };
+        expect(
+            (await write("PUT", "subject-translations", emptyCatalog)).status,
+        ).toBe(401);
+        expect(
+            (await write("PUT", "subject-translations", emptyCatalog, cookie))
+                .status,
         ).toBe(403);
     });
 
@@ -372,6 +380,55 @@ describe("Grade report API", () => {
                 mathUpdate.maxUpdates[0],
                 ...subjects.slice(3),
             ],
+        });
+    });
+});
+
+describe("Subject translation API", () => {
+    it("validates, saves and clears the shared catalog without overwriting a newer revision", async () => {
+        const path = "subject-translations";
+        const initial = await get(path);
+        expect(initial.status).toBe(200);
+        expect(initial.headers.get("Cache-Control")).toBe("no-store");
+        expect((await initial.json()).data).toEqual({
+            revision: 0,
+            entries: [],
+        });
+
+        const cookie = await adminCookie("translation_editor");
+        const entry = { label: "數學", translations: { en: "Mathematics" } };
+        for (const entries of [
+            [entry, { ...entry, label: " 數學 " }],
+            [{ ...entry, translations: { fr: "Mathématiques" } }],
+        ]) {
+            expect(
+                (await write("PUT", path, { revision: 0, entries }, cookie))
+                    .status,
+            ).toBe(400);
+        }
+
+        const input = { revision: 0, entries: [entry] };
+        expect((await write("PUT", path, input, cookie)).status).toBe(200);
+        const stale = await write(
+            "PUT",
+            path,
+            { ...input, entries: [] },
+            cookie,
+        );
+        expect(stale.status).toBe(409);
+        const current = await get(path);
+        expect((await current.json()).data).toEqual({
+            revision: 1,
+            entries: [entry],
+        });
+        expect(
+            (await write("PUT", path, { revision: 1, entries: [] }, cookie))
+                .status,
+        ).toBe(200);
+        const cleared = await get(path);
+        expect((await cleared.json()).data).toEqual({
+            revision: 2,
+            entries: [],
         });
     });
 });

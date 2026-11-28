@@ -91,7 +91,13 @@ async function stop() {
 
 try {
     await start();
-    for (const path of ["/", "/login", "/login/new", "/charts"]) {
+    for (const path of [
+        "/",
+        "/login",
+        "/login/new",
+        "/login/subject-translations",
+        "/charts",
+    ]) {
         const file = join(".output/public", path, "index.html");
         const response = await request(path);
         assert.equal(response.status, 200, path);
