@@ -40,9 +40,9 @@ it("includes all subjects and counts missing as zero without conflating explicit
 
 it("bins non-integers and assigns the maximum to the last bin", () => {
     const buckets = scoreBuckets([0, 9.99, 10, 100], 100, 10);
-    expect(buckets[0].value).toBe(2);
-    expect(buckets[1].value).toBe(1);
-    expect(buckets.at(-1)?.value).toBe(1);
+    expect(buckets[0]).toMatchObject({ label: "0~10", value: 2 });
+    expect(buckets[1]).toMatchObject({ label: "10~20", value: 1 });
+    expect(buckets.at(-1)).toMatchObject({ label: "90~100", value: 1 });
 });
 
 it("fits expected counts to the actual endpoints, including a shorter final bin", () => {

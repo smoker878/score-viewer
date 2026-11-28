@@ -63,7 +63,7 @@ export function scoreBuckets(values: number[], max: number, step: number) {
             const start = i * stepCents;
             const end = Math.min(start + stepCents, maxCents);
             return {
-                label: `${start / 100}–${end / 100}${end < maxCents ? "未滿" : ""}`,
+                label: `${start / 100}~${end / 100}`,
                 value: 0,
                 start: start / 100,
                 end: end / 100,
