@@ -107,7 +107,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
     const scope = all
         ? t("wholeGrade")
         : checked.length === 1
-          ? t("className", { name: checked[0] })
+          ? checked[0]
           : checked.length
             ? t("selectedClasses", { count: checked.length })
             : t("noClassesSelected");

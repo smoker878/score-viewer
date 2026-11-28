@@ -340,10 +340,10 @@ export function ScoreCharts({
     const byClass = useMemo(
         () =>
             selectedClasses.map((name) => ({
-                label: t("className", { name }),
+                label: name,
                 rows: rows.filter((row) => row.classroom === name),
             })),
-        [rows, selectedClasses, t],
+        [rows, selectedClasses],
     );
     const metric =
         metrics.find(({ index }) => String(index) === focus) ?? metrics[0];
@@ -363,11 +363,17 @@ export function ScoreCharts({
     const otherMetrics = chosen.filter(
         ({ max, index }) => index < 0 || max !== 100,
     );
+    const wholeGrade = t("wholeGrade");
+    let gradeComparisonLabel = wholeGrade;
+    // The box plot groups by label, so its grade reference needs a distinct label.
+    while (selectedClasses.includes(gradeComparisonLabel)) {
+        gradeComparisonLabel += t("systemColumnSuffix");
+    }
     const scope =
         rows.length === allRows.length
-            ? t("wholeGrade")
+            ? wholeGrade
             : selectedClasses.length === 1
-              ? t("className", { name: selectedClasses[0] })
+              ? selectedClasses[0]
               : t("selectedClassScope");
     const previewClass = byClass.find(({ label }) => label === hoveredClass);
     const values = (previewClass?.rows ?? rows).map((row) =>
@@ -492,7 +498,10 @@ export function ScoreCharts({
                                 max={max}
                                 series={[
                                     ...byClass,
-                                    { label: t("wholeGrade"), rows: allRows },
+                                    {
+                                        label: gradeComparisonLabel,
+                                        rows: allRows,
+                                    },
                                 ].map((item) => ({ ...item, index }))}
                             />
                         ))}
