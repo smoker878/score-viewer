@@ -18,6 +18,7 @@ const rows = [
     { id: 3, classroom: "2", seat: 2, name: "合成丙", scores: [65, 5] },
 ];
 const request: PdfRequest = {
+    language: "zh-Hant",
     title: "合成測試成績單",
     rows,
     subjects: [
@@ -160,6 +161,98 @@ const fontUrl = fileURLToPath(new URL("../NotoSansTC.ttf", import.meta.url));
 const boldFontUrl = fileURLToPath(
     new URL("../NotoSansTC-Bold.ttf", import.meta.url),
 );
+
+it("renders English PDF labels and keeps a full A4 table within the page", async () => {
+    const report = buildPdfReport({
+        ...request,
+        language: "en",
+        scope: { kind: "class", classroom: "10" },
+        metricIndexes: scoreMetrics(request.subjects).map(({ index }) => index),
+    });
+    expect(report.columns.map(({ label }) => label)).toEqual([
+        "Class",
+        "Seat no.",
+        "Name",
+        "國文",
+        "英文",
+        "數學",
+        "自然",
+        "社會",
+        "作文",
+        "Total score",
+        "Grade rank",
+        "Class rank",
+    ]);
+    const { layout, pdf } = await renderDocumentWithLayout(
+        createElement(ReportDocument, { report, fontUrl, boldFontUrl }),
+    );
+    expect(new TextDecoder().decode(pdf)).toMatch(/\/Lang\s*\(en\)/);
+    const page = layout.pages[0];
+    const pageText = page.elements.map(textOf).join("");
+    expect(pageText).toContain(request.title);
+    expect(pageText).toContain("Class 10 · 1 student");
+    expect(pageText).toContain("Box plots");
+    expect(pageText).toContain("Subjects scored out of 100");
+    expect(pageText).toContain("Missing scores count as zero.");
+    expect(pageText).toContain("Score table");
+    expect(pageText).toContain("合成甲");
+
+    const table = descendants(page.elements).find(
+        ({ nodeType }) => nodeType === "Table",
+    );
+    if (!table) throw new Error("Expected a table on the first page");
+    expect(table.x + table.width).toBeLessThanOrEqual(
+        page.contentX + page.contentWidth + 0.1,
+    );
+    const header = table.children[0];
+    expect(header.children.map(textOf)).toEqual(
+        report.columns.map(({ label }) => label),
+    );
+    for (const cell of header.children) {
+        for (const line of descendants(cell.children).filter(
+            ({ nodeType }) => nodeType === "TextLine",
+        )) {
+            expect(line.x + line.width).toBeLessThanOrEqual(
+                cell.x + cell.width + 0.1,
+            );
+        }
+    }
+});
+
+it("uses English plural and grouped headings and disambiguates translated labels", async () => {
+    const subjects = [
+        { label: "Total score", max: 100 },
+        { label: "Grade rank", max: 100 },
+        ...Array.from({ length: 7 }, (_, i) => ({
+            label: `測試${i + 1}`,
+            max: 100,
+        })),
+    ];
+    const report = buildPdfReport({
+        ...request,
+        language: "en",
+        subjects,
+        metricIndexes: scoreMetrics(subjects).map(({ index }) => index),
+    });
+    expect(report.columns.map(({ label }) => label)).toEqual(
+        expect.arrayContaining([
+            "Total score",
+            "Total score (system)",
+            "Grade rank",
+            "Grade rank (system)",
+        ]),
+    );
+    expect(report.boxes.at(-1)?.label).toBe("Total score (system)");
+    const { layout } = await renderDocumentWithLayout(
+        createElement(ReportDocument, { report, fontUrl, boldFontUrl }),
+    );
+    const text = layout.pages
+        .flatMap(({ elements }) => elements.map(textOf))
+        .join("");
+    expect(text).toContain("Entire grade · 3 students");
+    expect(text).toContain("Score table (1/2)");
+    expect(text).toContain("Score table (2/2)");
+});
 
 it("keeps decimal scores and grouped totals on one line within a full A4 table", async () => {
     const subjects = request.subjects.map((subject, i) =>

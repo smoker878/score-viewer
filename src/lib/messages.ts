@@ -164,6 +164,10 @@ export const zhHant = {
     readCsvSubjects: "讀取 CSV 科目",
     cancelEdit: "取消修改",
     exportPdfTitle: "匯出 PDF 成績單",
+    pdfBoxPlotLegend:
+        "箱體兩端為 Q1／Q3，粗線為中位數，▲ 為平均，圓點為離群值。缺分以 0 計。",
+    pdfScoreTablePart: "成績表（{{part}}／{{total}}）",
+    systemColumnSuffix: "（系統）",
     pdfInstructions:
         "PDF 包含所選範圍的箱型圖與完整成績表，不受畫面搜尋或分頁影響。產生後會在新分頁開啟。",
     pdfScope: "匯出範圍",
@@ -376,6 +380,10 @@ export const en = {
     readCsvSubjects: "Read CSV subjects",
     cancelEdit: "Cancel editing",
     exportPdfTitle: "Export report as PDF",
+    pdfBoxPlotLegend:
+        "The box spans Q1 to Q3. The thick line marks the median, ▲ marks the mean, and dots mark outliers. Missing scores count as zero.",
+    pdfScoreTablePart: "Score table ({{part}}/{{total}})",
+    systemColumnSuffix: " (system)",
     pdfInstructions:
         "The PDF includes box plots and the complete score table for the selected classes, regardless of search or pagination. It opens in a new tab when ready.",
     pdfScope: "Export scope",

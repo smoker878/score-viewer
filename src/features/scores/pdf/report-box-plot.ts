@@ -99,7 +99,7 @@ export function buildPdfBoxPlot(max: Box["max"], boxes: Box[]) {
         height,
     });
     const { x, y } = scene.scales;
-    const svg = renderChartSvg(scene, { ariaLabel: "成績箱型圖" });
+    const svg = renderChartSvg(scene, { ariaLabel: "" });
     const rows = boxes.map((box) => {
         // The resolved band scale already maps to the same center used by marks.
         const center = y.map(box.label);

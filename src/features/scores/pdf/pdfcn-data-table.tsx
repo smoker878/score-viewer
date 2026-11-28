@@ -62,22 +62,23 @@ export function PdfcnDataTable({
             style={{ width: tableWidth }}
         >
             <Row header>
-                {columns.map(({ id, label, widthPt }) => (
+                {columns.map(({ id, label, widthPt, breakLongHeader }) => (
                     <Cell key={id} style={{ ...cell, borderBottomWidth: 1 }}>
-                        {cellLines(label, widthPt ?? remaining).map(
-                            ({ offset, text: line }) => (
-                                <Text
-                                    key={offset}
-                                    style={{
-                                        ...text,
-                                        fontFamily: tableHeaderFontFamily,
-                                        fontWeight: 700,
-                                    }}
-                                >
-                                    {line}
-                                </Text>
-                            ),
-                        )}
+                        {(breakLongHeader
+                            ? cellLines(label, widthPt ?? remaining)
+                            : [{ offset: 0, text: label }]
+                        ).map(({ offset, text: line }) => (
+                            <Text
+                                key={offset}
+                                style={{
+                                    ...text,
+                                    fontFamily: tableHeaderFontFamily,
+                                    fontWeight: 700,
+                                }}
+                            >
+                                {line}
+                            </Text>
+                        ))}
                     </Cell>
                 ))}
             </Row>

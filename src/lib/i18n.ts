@@ -1,11 +1,10 @@
 import { useHydrated } from "@tanstack/react-router";
-import { createInstance } from "i18next";
 import { useTranslation } from "react-i18next";
 
-import { en, zhHant } from "./messages";
+import type { AppLanguage } from "./i18n-core";
+import { defaultLanguage, languages } from "./i18n-core";
 
-export const defaultLanguage = "zh-Hant";
-export const languages = { "zh-Hant": "繁體中文", en: "English" } as const;
+export { createI18n, defaultLanguage, languages } from "./i18n-core";
 export const languageStorageKey = "score-viewer-language";
 
 export function useAppTranslation() {
@@ -20,9 +19,7 @@ export function useAppTranslation() {
     };
 }
 
-export function isLanguage(
-    value: string | null,
-): value is keyof typeof languages {
+export function isLanguage(value: string | null): value is AppLanguage {
     return value !== null && Object.hasOwn(languages, value);
 }
 
@@ -42,20 +39,4 @@ export function preferredLanguage() {
         }
     }
     return defaultLanguage;
-}
-
-export function createI18n() {
-    const i18n = createInstance();
-    void i18n.init({
-        lng: defaultLanguage,
-        fallbackLng: defaultLanguage,
-        supportedLngs: Object.keys(languages),
-        initAsync: false,
-        resources: {
-            "zh-Hant": { translation: zhHant },
-            en: { translation: en },
-        },
-        interpolation: { escapeValue: false },
-    });
-    return i18n;
 }

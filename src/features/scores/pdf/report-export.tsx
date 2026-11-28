@@ -4,14 +4,13 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "#/components/ui/button";
 import { Label } from "#/components/ui/label";
-import { useAppTranslation } from "#/lib/i18n";
+import { defaultLanguage, isLanguage, useAppTranslation } from "#/lib/i18n";
 import type { ScoreSubject } from "#/shared/score-subjects";
-import { reportColumnLabel, scoreMetrics } from "#/shared/score-subjects";
 
 import type { ScoreEntry } from "../api";
 import { FilterOption, toggleOption } from "../filters";
 import type { PdfRank, PdfRequest, PdfResult, PdfSort } from "./report-options";
-import { pdfRankColumns } from "./report-options";
+import { pdfMetrics, pdfRankColumns } from "./report-options";
 
 function showPdf(preview: Window, bytes: ArrayBuffer) {
     const url = URL.createObjectURL(
@@ -42,10 +41,13 @@ export function ReportExport({
     classes: string[];
     subjects: ScoreSubject[];
 }) {
-    const { t } = useAppTranslation();
+    const { t, language: currentLanguage } = useAppTranslation();
+    const language = isLanguage(currentLanguage)
+        ? currentLanguage
+        : defaultLanguage;
     const id = useId();
-    const metrics = scoreMetrics(subjects);
-    const rankColumns = pdfRankColumns(subjects);
+    const metrics = pdfMetrics(subjects, t);
+    const rankColumns = pdfRankColumns(subjects, t);
     const [kind, setKind] = useState<PdfRequest["scope"]["kind"]>("grade");
     const [classroom, setClassroom] = useState("");
     const [metricIndexes, setMetricIndexes] = useState(() =>
@@ -95,7 +97,7 @@ export function ReportExport({
         }
         try {
             preview.opener = null;
-            preview.document.documentElement.lang = "zh-Hant";
+            preview.document.documentElement.lang = language;
             preview.document.title = t("generatingPdf");
             preview.document.body.textContent = t("generatingPdf");
             setStatus("running");
@@ -139,6 +141,7 @@ export function ReportExport({
                 }
             };
             worker.postMessage({
+                language,
                 title,
                 rows,
                 subjects,
@@ -265,15 +268,10 @@ export function ReportExport({
                                             setStatus("idle");
                                         }}
                                     >
-                                        {index === -1
-                                            ? reportColumnLabel(
-                                                  subjects,
-                                                  t("totalScore"),
-                                              )
-                                            : label}
+                                        {label}
                                     </FilterOption>
                                 ))}
-                                {rankColumns.map(({ key }) => (
+                                {rankColumns.map(({ key, label }) => (
                                     <FilterOption
                                         key={key}
                                         checked={ranks.includes(key)}
@@ -288,7 +286,7 @@ export function ReportExport({
                                             setStatus("idle");
                                         }}
                                     >
-                                        {reportColumnLabel(subjects, t(key))}
+                                        {label}
                                     </FilterOption>
                                 ))}
                             </div>

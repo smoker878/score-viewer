@@ -3,6 +3,7 @@ import { Document, Page, Svg, Text, View } from "@formepdf/react";
 import { PdfcnDataTable, tableHeaderFontFamily } from "./pdfcn-data-table";
 import { buildPdfBoxPlot, plotLabelWidth, plotWidth } from "./report-box-plot";
 import type { PdfReport } from "./report-data";
+import { pdfI18n } from "./report-data";
 
 const reportFontFamily = "Noto Sans TC";
 
@@ -31,10 +32,12 @@ function BoxPlot({
     max,
     boxes,
     isTotal,
+    percentSubjects,
 }: {
     max: PdfReport["boxes"][number]["max"];
     boxes: PdfReport["boxes"];
     isTotal: boolean;
+    percentSubjects: string;
 }) {
     const { content, height, rows, ticks } = buildPdfBoxPlot(max, boxes);
     return (
@@ -56,7 +59,7 @@ function BoxPlot({
                             fontWeight: 700,
                         }}
                     >
-                        百分制科目
+                        {percentSubjects}
                     </Text>
                 )}
                 <Svg
@@ -120,6 +123,7 @@ export function ReportDocument({
     fontUrl: string;
     boldFontUrl: string;
 }) {
+    const t = pdfI18n.getFixedT(report.language);
     const groups = new Map<number | "total", PdfReport["boxes"]>();
     for (const box of report.boxes) {
         const key = box.isTotal ? "total" : box.max;
@@ -148,7 +152,7 @@ export function ReportDocument({
     return (
         <Document
             title={`${report.title} — ${report.scope}`}
-            lang="zh-TW"
+            lang={report.language}
             fonts={[
                 { family: reportFontFamily, src: fontUrl },
                 {
@@ -169,7 +173,8 @@ export function ReportDocument({
                         {report.title}
                     </Text>
                     <Text style={{ marginTop: 4 }}>
-                        {report.scope} · {report.rows.length} 人
+                        {report.scope} ·{" "}
+                        {t("studentCount", { count: report.rows.length })}
                     </Text>
                 </View>
                 <View wrap={false} style={{ marginBottom: 12 }}>
@@ -180,11 +185,10 @@ export function ReportDocument({
                             marginBottom: 4,
                         }}
                     >
-                        箱型圖
+                        {t("boxPlot")}
                     </Text>
                     <Text style={{ fontSize: 9, marginBottom: 6 }}>
-                        箱體兩端為 Q1／Q3，粗線為中位數，▲
-                        為平均，圓點為離群值。缺分以 0 計。
+                        {t("pdfBoxPlotLegend")}
                     </Text>
                 </View>
                 {boxGroups.map((boxes) => (
@@ -193,6 +197,7 @@ export function ReportDocument({
                         max={boxes[0].max}
                         isTotal={boxes[0].isTotal}
                         boxes={boxes}
+                        percentSubjects={t("percentSubjects")}
                     />
                 ))}
                 {tableGroups.map(({ start, end }, index) => (
@@ -205,8 +210,11 @@ export function ReportDocument({
                             }}
                         >
                             {tableGroups.length > 1
-                                ? `成績表（${index + 1}／${tableGroups.length}）`
-                                : "成績表"}
+                                ? t("pdfScoreTablePart", {
+                                      part: index + 1,
+                                      total: tableGroups.length,
+                                  })
+                                : t("scoreTable")}
                         </Text>
                         <PdfcnDataTable
                             columns={[

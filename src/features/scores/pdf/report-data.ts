@@ -1,17 +1,24 @@
 import { boxRows } from "@tanstack/charts/box";
 
-import { scoreMetrics } from "#/shared/score-subjects";
+import { createI18n } from "#/lib/i18n-core";
 
 import { formatScore, rankScores, scoreOf } from "../view-model";
 import type { PdfRequest } from "./report-options";
-import { pdfRankColumns, pdfScopeLabel } from "./report-options";
+import { pdfMetrics, pdfRankColumns, pdfScopeLabel } from "./report-options";
 
 const classOrder = new Intl.Collator("zh-TW", { numeric: true });
+export const pdfI18n = createI18n();
 
-type PdfColumn = { id: string; label: string; widthPt?: number };
+type PdfColumn = {
+    id: string;
+    label: string;
+    widthPt?: number;
+    breakLongHeader?: boolean;
+};
 
 export function buildPdfReport(request: PdfRequest) {
-    const { title, scope, sort } = request;
+    const { language, title, scope, sort, subjects } = request;
+    const t = pdfI18n.getFixedT(language);
     const rows = request.rows
         .filter(
             (row) =>
@@ -28,27 +35,33 @@ export function buildPdfReport(request: PdfRequest) {
                 a.seat - b.seat ||
                 a.id - b.id,
         );
-    const metrics = scoreMetrics(request.subjects).filter(({ index }) =>
+    const metrics = pdfMetrics(subjects, t).filter(({ index }) =>
         request.metricIndexes.includes(index),
     );
-    const rankColumns = pdfRankColumns(request.subjects).filter(({ key }) =>
+    const rankColumns = pdfRankColumns(subjects, t).filter(({ key }) =>
         request.ranks.includes(key),
     );
     const ranks = rankColumns.length ? rankScores(request.rows) : undefined;
     const columns: PdfColumn[] = [
-        { id: "classroom", label: "班級", widthPt: 52 },
-        { id: "seat", label: "座號", widthPt: 32 },
-        { id: "name", label: "姓名", widthPt: 72 },
+        { id: "classroom", label: t("classroom"), widthPt: 52 },
+        { id: "seat", label: t("seat"), widthPt: 32 },
+        { id: "name", label: t("studentName"), widthPt: 72 },
         ...metrics.map(({ label, index }) => ({
             id: `metric-${index}`,
             label,
+            breakLongHeader: index >= 0 || label !== t("totalScore"),
         })),
-        ...rankColumns.map(({ label, key }) => ({ id: key, label })),
+        ...rankColumns.map(({ label, key }) => ({
+            id: key,
+            label,
+            breakLongHeader: label !== t(key),
+        })),
     ];
 
     return {
+        language,
         title,
-        scope: pdfScopeLabel(scope),
+        scope: pdfScopeLabel(scope, t),
         columns,
         rows: rows.map((row) => ({
             id: row.id,
