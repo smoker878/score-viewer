@@ -10,14 +10,19 @@ import {
     useAppTranslation,
 } from "#/lib/i18n";
 
-export function LanguageMenu() {
+export function LanguageMenu({
+    onLanguageChange,
+}: {
+    onLanguageChange?: (language: string) => void;
+}) {
     const { t, i18n, language: current } = useAppTranslation();
     const language = isLanguage(current) ? current : defaultLanguage;
     const label = t("language", { language: languages[language] });
 
     function changeLanguage(value: string) {
-        if (!isLanguage(value)) return;
+        if (!isLanguage(value) || value === language) return;
         void i18n.changeLanguage(value);
+        onLanguageChange?.(value);
         try {
             localStorage.setItem(languageStorageKey, value);
         } catch {

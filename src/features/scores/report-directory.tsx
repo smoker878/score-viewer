@@ -99,28 +99,28 @@ function ReportColumns({
                                                     </Link>
                                                 </li>
                                             )}
-                                            {branch.report && (
-                                                <li>
-                                                    <Link
-                                                        to="/"
-                                                        search={{
-                                                            report: branch
-                                                                .report.id,
-                                                        }}
-                                                        className={entryClass}
-                                                    >
-                                                        <FileSpreadsheet
-                                                            className="size-4 shrink-0 text-muted-foreground"
-                                                            aria-hidden
-                                                        />
-                                                        <span className="min-w-0 break-all">
-                                                            {
-                                                                branch.report
-                                                                    .displayName
+                                            {branch.reports.map(
+                                                ({ id, displayName }) => (
+                                                    <li key={id}>
+                                                        <Link
+                                                            to="/"
+                                                            search={{
+                                                                report: id,
+                                                            }}
+                                                            className={
+                                                                entryClass
                                                             }
-                                                        </span>
-                                                    </Link>
-                                                </li>
+                                                        >
+                                                            <FileSpreadsheet
+                                                                className="size-4 shrink-0 text-muted-foreground"
+                                                                aria-hidden
+                                                            />
+                                                            <span className="min-w-0 break-all">
+                                                                {displayName}
+                                                            </span>
+                                                        </Link>
+                                                    </li>
+                                                ),
                                             )}
                                         </Fragment>
                                     );

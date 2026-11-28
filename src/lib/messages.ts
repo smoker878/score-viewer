@@ -160,7 +160,7 @@ export const zhHant = {
     reportTitleRequired: "必填",
     reportTitleOptional: "選填",
     reportTitleTranslationHelp:
-        "只需填成績單名稱，資料夾沿用中文。留白會顯示中文標題。",
+        "填寫該語言的完整路徑，用 / 分隔層級。留白會沿用中文路徑。",
     titleTooLong: "標題最多 250 字",
     emptyTitlePart: "標題與每一層名稱都不可空白",
     replacementCsv: "新版 CSV 檔案（選填）",
@@ -395,7 +395,7 @@ export const en = {
     reportTitleRequired: "Required",
     reportTitleOptional: "Optional",
     reportTitleTranslationHelp:
-        "Enter the report name only. Folder names stay in Chinese. Leave blank to use the Chinese title.",
+        "Enter the full path in this language, using / between levels. Leave blank to use the Chinese path.",
     titleTooLong: "Use at most 250 characters for the title.",
     emptyTitlePart: "Enter a title with no empty levels.",
     replacementCsv: "Replacement CSV file (optional)",

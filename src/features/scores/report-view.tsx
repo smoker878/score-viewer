@@ -21,7 +21,7 @@ import { Button, buttonVariants } from "#/components/ui/button";
 import { ApiClientError } from "#/lib/api-error";
 import { isLanguage, useAppTranslation } from "#/lib/i18n";
 import { defaultLanguage } from "#/shared/languages";
-import { reportDisplayName, reportDisplayTitle } from "#/shared/report-titles";
+import { reportDisplayTitle, reportTitleLimit } from "#/shared/report-titles";
 import { displaySubjects } from "#/shared/subject-translations";
 
 import { reportQuery, reportsQuery } from "./api";
@@ -43,7 +43,7 @@ export const reportSearch = z.object({
     classes: z.array(z.string()).max(5000).optional().catch(undefined),
 });
 export const homeSearch = reportSearch.extend({
-    folder: z.string().min(1).max(250).optional().catch(undefined),
+    folder: z.string().min(1).max(reportTitleLimit).optional().catch(undefined),
 });
 type Search = z.infer<typeof homeSearch>;
 type View = "/" | "/charts";
@@ -89,7 +89,9 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
             ),
         [originalSubjects, catalog, language, t],
     );
-    const parentFolder = data?.title.split("/").slice(0, -1);
+    const title = data ? reportDisplayTitle(data, language) : "";
+    const titleParts = title.split("/");
+    const parentFolder = titleParts.slice(0, -1);
     const reportSchemaKey = data && JSON.stringify([data.id, data.subjects]);
     const rows = data?.rows ?? [];
     const classes = [...new Set(rows.map((row) => row.classroom))].sort(
@@ -122,6 +124,19 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
     };
     const pageLink = { report: selected, classes: search.classes };
 
+    function handleLanguageChange(nextLanguage: string) {
+        const folder = search.folder;
+        if (
+            showDirectory &&
+            folder &&
+            !list.data?.some((item) =>
+                reportDisplayTitle(item, nextLanguage).startsWith(`${folder}/`),
+            )
+        ) {
+            void navigate({ to: "/", search: {}, replace: true });
+        }
+    }
+
     return (
         <div className="min-h-screen bg-linear-to-b from-primary/8 to-muted/30">
             <header className="border-b bg-background">
@@ -137,7 +152,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                         Score Viewer
                     </Link>
                     <div className="ml-auto flex items-center gap-1 sm:gap-2">
-                        <LanguageMenu />
+                        <LanguageMenu onLanguageChange={handleLanguageChange} />
                         <ThemeMenu />
                         <Link
                             to="/login"
@@ -295,7 +310,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                     )}
                     {data && (
                         <div className="space-y-6">
-                            {parentFolder?.length === 0 && (
+                            {parentFolder.length === 0 && (
                                 <Link
                                     to="/"
                                     search={{}}
@@ -310,10 +325,10 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                             )}
                             <div className="space-y-2 rounded-xl bg-primary/5 p-4 sm:p-6">
                                 <p className="break-words text-sm text-muted-foreground">
-                                    {parentFolder?.join(" / ") || t("reports")}
+                                    {parentFolder.join(" / ") || t("reports")}
                                 </p>
                                 <h1 className="break-all text-2xl font-semibold tracking-tight sm:text-3xl">
-                                    {reportDisplayName(data, language)}
+                                    {titleParts.at(-1)}
                                 </h1>
                                 <p className="text-sm text-muted-foreground">
                                     {t("classroomCount", {
@@ -361,7 +376,7 @@ export function ReportView({ view, search }: { view: View; search: Search }) {
                                 </Link>
                                 <ReportExport
                                     key={reportSchemaKey}
-                                    title={reportDisplayTitle(data, language)}
+                                    title={title}
                                     subjects={subjects}
                                     rows={rows}
                                     classes={classes}

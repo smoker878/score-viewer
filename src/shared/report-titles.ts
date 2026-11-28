@@ -15,13 +15,20 @@ type ReportTitle = {
     titleTranslations: ReportTitleTranslations;
 };
 
-export function reportDisplayName(report: ReportTitle, language: string) {
+export function reportDisplayTitle(report: ReportTitle, language: string) {
     const locale = reportTitleLanguages.find((locale) => locale === language);
     const translation = locale && report.titleTranslations[locale];
-    return translation || report.title.slice(report.title.lastIndexOf("/") + 1);
+    const translatedPath = translation
+        ? translation
+              .split("/")
+              .map((part) => part.trim())
+              .filter(Boolean)
+              .join("/")
+        : "";
+    return translatedPath || report.title;
 }
 
-export function reportDisplayTitle(report: ReportTitle, language: string) {
-    const folder = report.title.slice(0, report.title.lastIndexOf("/") + 1);
-    return folder + reportDisplayName(report, language);
+export function reportDisplayName(report: ReportTitle, language: string) {
+    const title = reportDisplayTitle(report, language);
+    return title.slice(title.lastIndexOf("/") + 1);
 }

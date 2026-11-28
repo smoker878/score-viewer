@@ -181,7 +181,7 @@ describe("Grade report API", () => {
         expect(response.status).toBe(201);
         const { data: report } = await response.json();
         expect(reportDisplayName(report, "en")).toBe("Midterm");
-        expect(reportDisplayTitle(report, "en")).toBe("學年/Midterm");
+        expect(reportDisplayTitle(report, "en")).toBe("Midterm");
         expect(reportDisplayTitle(report, "zh-Hant")).toBe(input.title);
         expect(await (await get("reports")).json()).toMatchObject({
             data: expect.arrayContaining([report]),

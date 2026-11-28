@@ -50,13 +50,11 @@ export function ReportTree({
         <ul className="space-y-1">
             {sortedReportBranches(node).map(([label, child]) => {
                 const onPath = label === openPath?.[0];
-                const link = child.report && (
-                    <ReportLink {...destination} id={child.report.id}>
-                        <span className="break-all">
-                            {child.report.displayName}
-                        </span>
+                const links = child.reports.map(({ id, displayName }) => (
+                    <ReportLink key={id} {...destination} id={id}>
+                        <span className="break-all">{displayName}</span>
                     </ReportLink>
-                );
+                ));
                 return (
                     <li key={label}>
                         {child.children.size ? (
@@ -76,7 +74,7 @@ export function ReportTree({
                                     <span className="break-all">{label}</span>
                                 </summary>
                                 <div className="ml-2 space-y-1 border-l pl-2">
-                                    {link}
+                                    {links}
                                     <ReportTree
                                         {...destination}
                                         node={child}
@@ -89,7 +87,7 @@ export function ReportTree({
                                 </div>
                             </details>
                         ) : (
-                            link
+                            links
                         )}
                     </li>
                 );
